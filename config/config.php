@@ -25,6 +25,10 @@ return [
     // Session cookie name.
     'session_name' => 'nswebhook_session',
 
+    // Timezone the API writes its timestamps in. Values are converted to
+    // US Eastern (America/New_York) wherever they are displayed.
+    'api_timezone' => 'UTC',
+
     // When true the portal runs against a mocked API with locally stored
     // sample data (no OAuth calls are made). Useful for demos/evaluations —
     // leave false for real deployments. Prefer overriding this in

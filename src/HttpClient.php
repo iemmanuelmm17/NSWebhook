@@ -73,7 +73,10 @@ final class HttpClient
         if ($response === false) {
             $error = curl_error($ch);
             curl_close($ch);
-            throw new RuntimeException('Network error while contacting the API: ' . $error);
+            error_log('[NSWebhook] API network error (curl): ' . $error);
+            throw new NetworkException(
+                'We could not reach the API server. Please check the connection and try again.',
+            );
         }
 
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
@@ -107,7 +110,10 @@ final class HttpClient
         }
 
         if ($response === false && $status === 0) {
-            throw new RuntimeException('Network error while contacting the API (connection failed or timed out).');
+            error_log('[NSWebhook] API network error (streams) for ' . $url);
+            throw new NetworkException(
+                'We could not reach the API server. Please check the connection and try again.',
+            );
         }
 
         return $this->pack($status, (string) $response);

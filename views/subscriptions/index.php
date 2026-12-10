@@ -2,10 +2,10 @@
 /**
  * @var list<array<string, mixed>> $subscriptions
  * @var array{total: int, active: int, pending: int, error: int} $stats
- * @var list<string> $models
  */
 
 $statusLabels = ['active' => 'Active', 'pending' => 'Pending', 'error' => 'Error'];
+$statusRanks = ['active' => 1, 'pending' => 2, 'error' => 3];
 ?>
 <div class="page-head">
   <div>
@@ -19,26 +19,29 @@ $statusLabels = ['active' => 'Active', 'pending' => 'Pending', 'error' => 'Error
 </div>
 
 <div class="stats">
-  <div class="stat card">
+  <button type="button" class="stat card stat-all is-active" data-status-filter="" title="Show all subscriptions">
     <span class="stat-value"><?= (int) $stats['total'] ?></span>
     <span class="stat-label">Total</span>
-  </div>
-  <div class="stat card stat-ok">
+  </button>
+  <button type="button" class="stat card stat-ok" data-status-filter="active" title="Filter: active only">
     <span class="stat-value"><?= (int) $stats['active'] ?></span>
     <span class="stat-label">Active</span>
-  </div>
-  <div class="stat card stat-warn">
+  </button>
+  <button type="button" class="stat card stat-warn" data-status-filter="pending" title="Filter: pending only">
     <span class="stat-value"><?= (int) $stats['pending'] ?></span>
     <span class="stat-label">Pending</span>
-  </div>
-  <div class="stat card stat-bad">
+  </button>
+  <button type="button" class="stat card stat-bad" data-status-filter="error" title="Filter: error only">
     <span class="stat-value"><?= (int) $stats['error'] ?></span>
     <span class="stat-label">Error</span>
-  </div>
+  </button>
 </div>
 
 <div class="card toolbar">
-  <input type="search" class="input" data-filter placeholder="Filter by model, URL, domain, id…" aria-label="Filter subscriptions">
+  <input type="search" class="input" data-filter placeholder="Filter by model, URL, domain, user, id…" aria-label="Filter subscriptions">
+  <button type="button" class="btn btn-secondary" data-export title="Export the rows currently shown to Excel">
+    Export Excel
+  </button>
 </div>
 
 <div class="card table-card">
@@ -51,16 +54,17 @@ $statusLabels = ['active' => 'Active', 'pending' => 'Pending', 'error' => 'Error
     </div>
   <?php else: ?>
     <div class="table-wrap">
-      <table class="table">
+      <table class="table" data-sortable>
         <thead>
           <tr>
-            <th>Status</th>
-            <th>Model</th>
-            <th>Post URL</th>
-            <th>Scope</th>
-            <th class="num">Posts / Errors</th>
-            <th>Expires</th>
-            <th class="actions-col">Actions</th>
+            <th data-sort="rank">Status</th>
+            <th data-sort="text">Model</th>
+            <th data-sort="text">Post URL</th>
+            <th data-sort="text">Domain</th>
+            <th data-sort="text">User</th>
+            <th class="num" data-sort="num">Posts / Errors</th>
+            <th data-sort="date">Expires (ET)</th>
+            <th class="actions-col" data-export="no">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -69,22 +73,26 @@ $statusLabels = ['active' => 'Active', 'pending' => 'Pending', 'error' => 'Error
               $id = (string) ($sub['id'] ?? '');
               $status = strtolower((string) ($sub['status'] ?? 'pending'));
               $badge = in_array($status, ['active', 'pending', 'error'], true) ? $status : 'pending';
-              $domain = (string) ($sub['domain'] ?? '*');
-              $user = (string) ($sub['user'] ?? '*');
-              $scope = trim($domain . ' / ' . $user, ' *') === '' ? '* / *' : $domain . ' / ' . $user;
+              $domain = trim((string) ($sub['domain'] ?? '*'));
+              $user = trim((string) ($sub['user'] ?? '*'));
+              $posts = (int) ($sub['posts-count'] ?? 0);
+              $errors = (int) ($sub['error-count'] ?? 0);
             ?>
-            <tr data-filter-row>
-              <td><span class="badge badge-<?= e($badge) ?>"><?= e($statusLabels[$badge] ?? ucfirst($badge)) ?></span></td>
+            <tr data-filter-row data-status="<?= e($badge) ?>">
+              <td data-sort-value="<?= (int) ($statusRanks[$badge] ?? 9) ?>">
+                <span class="badge badge-<?= e($badge) ?>"><?= e($statusLabels[$badge] ?? ucfirst($badge)) ?></span>
+              </td>
               <td><code class="mono"><?= e((string) ($sub['model'] ?? '')) ?></code></td>
               <td class="url-cell" title="<?= e((string) ($sub['post-url'] ?? '')) ?>">
                 <a href="<?= e((string) ($sub['post-url'] ?? '')) ?>" target="_blank" rel="noopener noreferrer"><?= e((string) ($sub['post-url'] ?? '')) ?></a>
               </td>
-              <td class="muted"><?= e($scope) ?></td>
-              <td class="num">
-                <span class="counter" title="Posts"><?= (int) ($sub['posts-count'] ?? 0) ?></span>
-                <span class="counter counter-err" title="Errors"><?= (int) ($sub['error-count'] ?? 0) ?></span>
+              <td class="mono"><?= e($domain) ?></td>
+              <td class="mono"><?= e($user) ?></td>
+              <td class="num" data-sort-value="<?= $posts * 1000000 + min($errors, 999999) ?>">
+                <span class="counter" title="Posts"><?= $posts ?></span>
+                <span class="counter counter-err" title="Errors"><?= $errors ?></span>
               </td>
-              <td class="muted nowrap"><?= e(substr((string) ($sub['subscription-expires-datetime'] ?? '—'), 0, 16)) ?></td>
+              <td class="muted nowrap"><?= e(et_time($sub['subscription-expires-datetime'] ?? '')) ?></td>
               <td class="row-actions">
                 <a class="btn btn-ghost btn-sm" href="<?= e(subscription_url($id)) ?>">View</a>
                 <a class="btn btn-ghost btn-sm" href="<?= e(subscription_url($id, '/edit')) ?>">Edit</a>
@@ -100,7 +108,8 @@ $statusLabels = ['active' => 'Active', 'pending' => 'Pending', 'error' => 'Error
       </table>
     </div>
     <div class="empty empty-filtered" data-filter-empty hidden>
-      <p class="muted">No subscriptions match your filter.</p>
+      <p class="muted">No subscriptions match the current filter.</p>
+      <button type="button" class="btn btn-secondary" data-clear-filters>Clear filters</button>
     </div>
   <?php endif; ?>
 </div>

@@ -47,3 +47,26 @@ function subscription_url(string $id, string $suffix = ''): string
 {
     return '/subscriptions/' . rawurlencode($id) . $suffix;
 }
+
+/**
+ * Format an API timestamp for display in US Eastern time.
+ * The API's own timezone is configured via 'api_timezone' (default UTC).
+ */
+function et_time(mixed $value): string
+{
+    $raw = trim((string) $value);
+    if ($raw === '' || str_starts_with($raw, '0000-00-00')) {
+        return '—';
+    }
+
+    try {
+        $sourceTz = new DateTimeZone(App::$config->str('api_timezone', 'UTC'));
+        $date = new DateTime($raw, $sourceTz);
+    } catch (Throwable) {
+        return $raw;
+    }
+
+    $date->setTimezone(new DateTimeZone('America/New_York'));
+
+    return $date->format('Y-m-d H:i:s');
+}

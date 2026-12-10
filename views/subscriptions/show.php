@@ -2,7 +2,6 @@
 /**
  * @var array<string, mixed> $subscription
  * @var list<string> $models
- * @var list<string> $scopes
  */
 
 $id = (string) ($subscription['id'] ?? '');
@@ -78,8 +77,8 @@ $scheme = strtolower((string) parse_url($postUrl, PHP_URL_SCHEME));
   <section class="card">
     <h2 class="card-title">Timestamps</h2>
     <dl class="details">
-      <div><dt>Created</dt><dd class="nowrap"><?= e((string) ($subscription['subscription-creation-datetime'] ?? '—')) ?></dd></div>
-      <div><dt>Expires</dt><dd class="nowrap"><?= e((string) ($subscription['subscription-expires-datetime'] ?? '—')) ?></dd></div>
+      <div><dt>Created (ET)</dt><dd class="nowrap"><?= e(et_time($subscription['subscription-creation-datetime'] ?? '')) ?></dd></div>
+      <div><dt>Expires (ET)</dt><dd class="nowrap"><?= e(et_time($subscription['subscription-expires-datetime'] ?? '')) ?></dd></div>
     </dl>
   </section>
 </div>

@@ -1,0 +1,20 @@
+# Allow using the repository root as the document root: everything is
+# forwarded into /public, which then routes through its own .htaccess.
+# (Prefer pointing the document root straight at public/ instead.)
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    RewriteRule ^$ public/ [L]
+
+    # Block internal directories from ever being served directly.
+    RewriteRule ^(config|docs|src|tests|views)(/|$) - [F,L]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# Never serve dotfiles (.git, .env, …).
+<IfModule mod_rewrite.c>
+    RewriteRule (^|/)\. - [F,L]
+</IfModule>

@@ -1,9 +1,102 @@
-/* NSWebhook portal — progressive enhancement */
+/* NSWebhook portal — toasts, sorting, filtering, export */
 (function () {
   'use strict';
 
-  document.addEventListener('DOMContentLoaded', function () {
-    // ----- Dark mode toggle -------------------------------------------------
+  // ----- Toast notifications ------------------------------------------------
+  var TOAST_MS = 6000;
+
+  function dismissToast(toast) {
+    if (!toast || toast.dataset.hiding === '1') { return; }
+    toast.dataset.hiding = '1';
+    toast.classList.add('hiding');
+    setTimeout(function () { toast.remove(); }, 350);
+  }
+
+  function showToast(message, type) {
+    var container = document.querySelector('[data-toasts]');
+    if (!container) {
+      container = document.createElement('div');
+      container.className = 'toasts';
+      container.setAttribute('data-toasts', '');
+      document.body.appendChild(container);
+    }
+    var toast = document.createElement('div');
+    toast.className = 'toast toast-' + (type === 'error' ? 'error' : 'success');
+    toast.setAttribute('data-toast', '');
+    toast.setAttribute('role', 'status');
+
+    var msg = document.createElement('span');
+    msg.className = 'toast-msg';
+    msg.textContent = message;
+
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'toast-close';
+    close.setAttribute('data-toast-close', '');
+    close.setAttribute('aria-label', 'Dismiss');
+    close.innerHTML = '&times;';
+    close.addEventListener('click', function () { dismissToast(toast); });
+
+    toast.appendChild(msg);
+    toast.appendChild(close);
+    container.appendChild(toast);
+    setTimeout(function () { dismissToast(toast); }, TOAST_MS);
+
+    return toast;
+  }
+
+  window.toast = showToast;
+
+  function initToasts() {
+    document.querySelectorAll('[data-toast]').forEach(function (toast) {
+      var container = document.querySelector('[data-toasts]');
+      if (container && toast.parentElement !== container) {
+        container.appendChild(toast);
+      }
+      toast.classList.add('toast-in');
+      toast.addEventListener('click', function (event) {
+        if (event.target.closest('[data-toast-close]')) { dismissToast(toast); }
+      });
+      setTimeout(function () { dismissToast(toast); }, TOAST_MS);
+    });
+  }
+
+  // ----- Field tooltips (docs payload lines) --------------------------------
+  function initTooltips() {
+    var tip = null;
+
+    function hide() {
+      if (tip) { tip.remove(); tip = null; }
+    }
+
+    document.addEventListener('mouseover', function (event) {
+      var line = event.target.closest ? event.target.closest('[data-tip]') : null;
+      if (!line) { return; }
+      hide();
+
+      tip = document.createElement('div');
+      tip.className = 'floating-tip';
+      tip.textContent = line.getAttribute('data-tip') || '';
+      document.body.appendChild(tip);
+
+      var rect = line.getBoundingClientRect();
+      var top = rect.bottom + 6;
+      if (top + tip.offsetHeight > window.innerHeight - 8) {
+        top = rect.top - tip.offsetHeight - 6;
+      }
+      var left = Math.max(8, Math.min(rect.left + 20, window.innerWidth - tip.offsetWidth - 8));
+      tip.style.top = Math.max(8, top) + 'px';
+      tip.style.left = left + 'px';
+    });
+
+    document.addEventListener('mouseout', function (event) {
+      if (event.target.closest && event.target.closest('[data-tip]')) { hide(); }
+    });
+    window.addEventListener('scroll', hide, true);
+  }
+
+  // ----- Dark mode toggle ---------------------------------------------------
+  function initTheme() {
     document.querySelectorAll('[data-theme-toggle]').forEach(function (button) {
       button.addEventListener('click', function () {
         var current = document.documentElement.getAttribute('data-theme');
@@ -12,8 +105,10 @@
         try { localStorage.setItem('theme', next); } catch (e) { /* private mode */ }
       });
     });
+  }
 
-    // ----- Destructive action confirmation ---------------------------------
+  // ----- Destructive action confirmation ------------------------------------
+  function initConfirm() {
     document.querySelectorAll('form[data-confirm]').forEach(function (form) {
       form.addEventListener('submit', function (event) {
         var message = form.getAttribute('data-confirm') || 'Are you sure?';
@@ -22,8 +117,10 @@
         }
       });
     });
+  }
 
-    // ----- Copy-to-clipboard buttons ---------------------------------------
+  // ----- Copy-to-clipboard buttons ------------------------------------------
+  function initCopy() {
     document.querySelectorAll('[data-copy]').forEach(function (button) {
       button.addEventListener('click', function () {
         var value = button.getAttribute('data-copy') || '';
@@ -48,39 +145,195 @@
         }
       });
     });
+  }
 
-    // ----- Client-side list filter -----------------------------------------
+  // ----- Table: search + status filter (stats cards) ------------------------
+  function initTableFilters() {
     var filterInput = document.querySelector('[data-filter]');
+    var table = document.querySelector('table[data-sortable]');
+    if (!table) { return; }
+
+    var rows = Array.prototype.slice.call(table.tBodies[0].rows);
+    var emptyFiltered = document.querySelector('[data-filter-empty]');
+    var statButtons = Array.prototype.slice.call(document.querySelectorAll('[data-status-filter]'));
+    var statusFilter = null; // null = all
+
+    function apply() {
+      var query = filterInput ? filterInput.value.trim().toLowerCase() : '';
+      var visible = 0;
+
+      rows.forEach(function (row) {
+        var matchesQuery = query === '' || row.textContent.toLowerCase().indexOf(query) !== -1;
+        var matchesStatus = statusFilter === null || row.getAttribute('data-status') === statusFilter;
+        var show = matchesQuery && matchesStatus;
+        row.style.display = show ? '' : 'none';
+        if (show) { visible++; }
+      });
+
+      if (emptyFiltered) {
+        emptyFiltered.hidden = visible !== 0;
+      }
+      if (filterInput) {
+        filterInput.classList.toggle('has-filter', query !== '' || statusFilter !== null);
+      }
+    }
+
     if (filterInput) {
-      var rows = Array.prototype.slice.call(document.querySelectorAll('[data-filter-row]'));
-      var emptyFiltered = document.querySelector('[data-filter-empty]');
-      var emptyAll = document.querySelector('.table-card .empty:not(.empty-filtered)');
+      filterInput.addEventListener('input', apply);
+    }
 
-      filterInput.addEventListener('input', function () {
-        var query = filterInput.value.trim().toLowerCase();
-        var visible = 0;
-
-        rows.forEach(function (row) {
-          var match = query === '' || row.textContent.toLowerCase().indexOf(query) !== -1;
-          row.style.display = match ? '' : 'none';
-          if (match) { visible++; }
+    statButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        var value = button.getAttribute('data-status-filter');
+        // Clicking Total (or the active card again) clears the filter.
+        statusFilter = (value === '' || statusFilter === value) ? null : value;
+        statButtons.forEach(function (other) {
+          var active = statusFilter !== null && other.getAttribute('data-status-filter') === statusFilter;
+          other.classList.toggle('is-active', active);
         });
+        if (statusFilter === null) {
+          var total = document.querySelector('[data-status-filter=""]');
+          if (total) { total.classList.add('is-active'); }
+        }
+        apply();
+      });
+    });
 
-        if (emptyFiltered) {
-          emptyFiltered.hidden = !(query !== '' && visible === 0);
-        }
-        if (emptyAll) {
-          emptyAll.style.display = query === '' ? '' : 'none';
-        }
+    var clear = document.querySelector('[data-clear-filters]');
+    if (clear) {
+      clear.addEventListener('click', function () {
+        statusFilter = null;
+        if (filterInput) { filterInput.value = ''; }
+        statButtons.forEach(function (b) {
+          b.classList.toggle('is-active', b.getAttribute('data-status-filter') === '');
+        });
+        apply();
       });
     }
 
-    // ----- Dismissible flash messages --------------------------------------
-    document.querySelectorAll('[data-dismiss]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        var flash = button.closest('.flash');
-        if (flash) { flash.remove(); }
+    apply();
+  }
+
+  // ----- Table sorting -------------------------------------------------------
+  function initSorting() {
+    document.querySelectorAll('table[data-sortable]').forEach(function (table) {
+      var tbody = table.tBodies[0];
+      if (!tbody) { return; }
+
+      table.querySelectorAll('th[data-sort]').forEach(function (th, index) {
+        th.setAttribute('title', 'Click to sort');
+        th.addEventListener('click', function () {
+          var direction = th.getAttribute('data-sort-dir') === 'asc' ? 'desc' : 'asc';
+          table.querySelectorAll('th[data-sort]').forEach(function (other) {
+            other.removeAttribute('data-sort-dir');
+            other.removeAttribute('aria-sort');
+          });
+          th.setAttribute('data-sort-dir', direction);
+          th.setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
+
+          var type = th.getAttribute('data-sort') || 'text';
+          var cellValue = function (row) {
+            var cell = row.cells[index];
+            if (!cell) { return null; }
+            var raw = (cell.getAttribute('data-sort-value') || cell.textContent || '').trim();
+            if (raw === '' || raw === '—' || raw === '-') { return null; }
+            if (type === 'num' || type === 'rank') {
+              var num = parseFloat(raw.replace(/[^0-9.\-]/g, ''));
+              return isNaN(num) ? null : num;
+            }
+            return raw.toLowerCase();
+          };
+
+          var sorted = Array.prototype.slice.call(tbody.rows).sort(function (a, b) {
+            var av = cellValue(a);
+            var bv = cellValue(b);
+            if (av === null && bv === null) { return 0; }
+            if (av === null) { return 1; }   // empties always last
+            if (bv === null) { return -1; }
+            var result = av < bv ? -1 : (av > bv ? 1 : 0);
+            return direction === 'asc' ? result : -result;
+          });
+
+          sorted.forEach(function (row) { tbody.appendChild(row); });
+        });
       });
     });
+  }
+
+  // ----- Export to Excel (visible rows only) ---------------------------------
+  function initExport() {
+    var button = document.querySelector('[data-export]');
+    if (!button) { return; }
+
+    button.addEventListener('click', function () {
+      var table = document.querySelector('table[data-sortable]');
+      if (!table || !table.tBodies[0]) {
+        showToast('Nothing to export — there are no rows to export.', 'error');
+        return;
+      }
+
+      var headerCells = Array.prototype.slice.call(table.tHead.rows[0].cells)
+        .filter(function (th) { return th.getAttribute('data-export') !== 'no'; });
+      var headerIndexes = headerCells.map(function (th) {
+        return Array.prototype.indexOf.call(th.parentElement.cells, th);
+      });
+
+      var rows = Array.prototype.slice.call(table.tBodies[0].rows)
+        .filter(function (row) { return row.style.display !== 'none'; });
+
+      if (rows.length === 0) {
+        showToast('Nothing to export — no rows match the current filter.', 'error');
+        return;
+      }
+
+      var esc = function (value) {
+        return String(value)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      };
+
+      var html = '<table border="1"><thead><tr>';
+      headerCells.forEach(function (th) {
+        html += '<th>' + esc(th.textContent.trim()) + '</th>';
+      });
+      html += '</tr></thead><tbody>';
+      rows.forEach(function (row) {
+        html += '<tr>';
+        headerIndexes.forEach(function (i) {
+          var cell = row.cells[i];
+          // Actions column excluded above; strip nested form controls' noise.
+          var text = cell ? cell.textContent.replace(/\s+/g, ' ').trim() : '';
+          html += '<td>' + esc(text) + '</td>';
+        });
+        html += '</tr>';
+      });
+      html += '</tbody></table>';
+
+      var blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+      var link = document.createElement('a');
+      var stamp = new Date().toISOString().slice(0, 10);
+      link.href = URL.createObjectURL(blob);
+      link.download = 'subscriptions-' + stamp + '.xls';
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(function () {
+        URL.revokeObjectURL(link.href);
+        link.remove();
+      }, 1000);
+
+      showToast('Exported ' + rows.length + ' row' + (rows.length === 1 ? '' : 's') + ' to Excel.', 'success');
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    initToasts();
+    initTheme();
+    initConfirm();
+    initCopy();
+    initTooltips();
+    initTableFilters();
+    initSorting();
+    initExport();
   });
 })();

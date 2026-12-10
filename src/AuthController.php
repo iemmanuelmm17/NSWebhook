@@ -48,10 +48,14 @@ final class AuthController
             $_SESSION['old_login'] = $username;
             Session::flash('error', $e->getMessage());
             redirect('/login');
+        } catch (NetworkException $e) {
+            $_SESSION['old_login'] = $username;
+            Session::flash('error', $e->getMessage());
+            redirect('/login');
         } catch (RuntimeException $e) {
             error_log('[NSWebhook] login failure: ' . $e->getMessage());
             $_SESSION['old_login'] = $username;
-            Session::flash('error', 'Could not reach the API. Check the server configuration and try again.');
+            Session::flash('error', 'Something went wrong while signing in. Please try again.');
             redirect('/login');
         }
 

@@ -2,19 +2,29 @@
 /**
  * Create / edit subscription form.
  *
+ * Field visibility follows the signed-in token's scope:
+ *  - Super User      → picks domain (required) and reseller
+ *  - any other scope → reseller/domain hidden, domain taken from the token
+ *  - user blank → "*", geo support fixed to "yes"; expiry and preferred
+ *    server are not collected (hidden from the form entirely).
+ *
  * @var 'create'|'edit'          $mode
  * @var array<string, mixed>     $data      Record (edit) or []
  * @var array<string, mixed>     $old       Previously submitted values
  * @var array<string, string>    $errors    Field errors
- * @var string|null              $apiError  API rejection message
+ * @var string|null              $apiError  API rejection message (shown as a toast)
  * @var list<string>             $models
- * @var list<string>             $scopes
  * @var array<string, mixed>|null $current  Original record in edit mode
  */
 
 $isEdit = $mode === 'edit';
 $current = $current ?? null;
 $errors = $errors ?? [];
+
+$tokenUser = Auth::sessionUser();
+$tokenScope = trim((string) ($tokenUser['scope'] ?? ''));
+$tokenDomain = trim((string) ($tokenUser['domain'] ?? ''));
+$isSuper = $tokenScope === 'Super User';
 
 /** Prefer the re-submitted value, then the stored record. */
 $fill = static function (string $key, string $default = '') use ($old, $data): string {
@@ -23,17 +33,6 @@ $fill = static function (string $key, string $default = '') use ($old, $data): s
     }
 
     return isset($data[$key]) && is_scalar($data[$key]) ? (string) $data[$key] : $default;
-};
-
-/** Format an API timestamp for <input type="datetime-local">. */
-$toLocalInput = static function (string $value): string {
-    $value = trim($value);
-    if ($value === '') {
-        return '';
-    }
-    $value = str_replace(' ', 'T', $value);
-
-    return substr($value, 0, 16);
 };
 
 $action = $isEdit && isset($current['id'])
@@ -53,7 +52,10 @@ $action = $isEdit && isset($current['id'])
 </div>
 
 <?php if (!empty($apiError)): ?>
-  <div class="banner banner-danger"><strong>API rejected the request:</strong> <?= e($apiError) ?></div>
+  <div class="toast toast-error" data-toast role="alert">
+    <span class="toast-msg"><?= e($apiError) ?></span>
+    <button type="button" class="toast-close" data-toast-close aria-label="Dismiss">&times;</button>
+  </div>
 <?php endif; ?>
 
 <form method="post" action="<?= e($action) ?>" class="form form-wide">
@@ -83,35 +85,11 @@ $action = $isEdit && isset($current['id'])
         <?php if (isset($errors['post-url'])): ?><span class="field-error"><?= e($errors['post-url']) ?></span><?php endif; ?>
         <span class="field-hint">HTTPS is recommended; the certificate must be valid.</span>
       </label>
-
-      <label class="field">
-        <span class="field-label">Geo support</span>
-        <select name="subscription-geo-support" class="input">
-          <option value="yes" <?= $fill('subscription-geo-support', 'yes') === 'yes' ? 'selected' : '' ?>>yes</option>
-          <option value="no" <?= $fill('subscription-geo-support', 'yes') === 'no' ? 'selected' : '' ?>>no</option>
-        </select>
-      </label>
-
-      <label class="field">
-        <span class="field-label">Preferred server</span>
-        <input type="text" name="preferred-server" class="mono" placeholder="core1.example.com (optional)"
-               value="<?= e($fill('preferred-server')) ?>">
-        <span class="field-hint">Failover target once this server is stable for 60s.</span>
-      </label>
-
-      <label class="field">
-        <span class="field-label">Expires</span>
-        <input type="datetime-local" name="subscription-expires-datetime"
-               value="<?= e($toLocalInput($fill('subscription-expires-datetime'))) ?>">
-        <?php if (isset($errors['subscription-expires-datetime'])): ?><span class="field-error"><?= e($errors['subscription-expires-datetime']) ?></span><?php endif; ?>
-        <span class="field-hint">Leave blank to inherit the token/API-key lifetime.</span>
-      </label>
     </section>
 
     <section class="card">
-      <h2 class="card-title"><?= $isEdit ? 'Scope (read-only)' : 'Scope filters' ?></h2>
-
       <?php if ($isEdit && is_array($current)): ?>
+        <h2 class="card-title">Scope (read-only)</h2>
         <dl class="details">
           <div><dt>User scope</dt><dd><?= e((string) ($current['user-scope'] ?? '—')) ?></dd></div>
           <div><dt>Reseller</dt><dd class="mono"><?= e((string) ($current['reseller'] ?? '*')) ?></dd></div>
@@ -120,38 +98,7 @@ $action = $isEdit && isset($current['id'])
           <div><dt>Subscription id</dt><dd class="mono break"><?= e((string) ($current['id'] ?? '')) ?></dd></div>
         </dl>
         <p class="muted small">Filters are defined when a subscription is created and cannot be changed afterwards via the API.</p>
-      <?php else: ?>
-        <label class="field">
-          <span class="field-label">User scope <span class="req">*</span></span>
-          <select name="user-scope" class="input <?= isset($errors['user-scope']) ? 'input-error' : '' ?>" required>
-            <option value="">Select a scope…</option>
-            <?php foreach ($scopes as $scope): ?>
-              <option value="<?= e($scope) ?>" <?= $fill('user-scope') === $scope ? 'selected' : '' ?>><?= e($scope) ?></option>
-            <?php endforeach; ?>
-          </select>
-          <?php if (isset($errors['user-scope'])): ?><span class="field-error"><?= e($errors['user-scope']) ?></span><?php endif; ?>
-        </label>
 
-        <label class="field">
-          <span class="field-label">Reseller</span>
-          <input type="text" name="reseller" class="mono" placeholder="* (all resellers)"
-               value="<?= e($fill('reseller', '*')) ?>">
-        </label>
-
-        <label class="field">
-          <span class="field-label">Domain</span>
-          <input type="text" name="domain" class="mono" placeholder="* (all domains)"
-               value="<?= e($fill('domain', '*')) ?>">
-        </label>
-
-        <label class="field">
-          <span class="field-label">User</span>
-          <input type="text" name="user" class="mono" placeholder="* (all users)"
-               value="<?= e($fill('user', '*')) ?>">
-        </label>
-      <?php endif; ?>
-
-      <?php if ($isEdit): ?>
         <h2 class="card-title separated">Post counters</h2>
         <label class="check-field">
           <input type="checkbox" name="reset_errors" value="1">
@@ -162,6 +109,46 @@ $action = $isEdit && isset($current['id'])
           <span>Reset posts count to 0</span>
         </label>
         <p class="muted small">Only <code>0</code> is accepted when resetting counters.</p>
+
+      <?php elseif ($isSuper): ?>
+        <h2 class="card-title">Scope filters</h2>
+        <p class="muted small">Signed in as <strong>Super User</strong> — you choose which domain events are delivered for.</p>
+
+        <label class="field">
+          <span class="field-label">Domain <span class="req">*</span></span>
+          <input type="text" name="domain" class="mono <?= isset($errors['domain']) ? 'input-error' : '' ?>"
+                 placeholder="e.g. acme.example.com" required
+                 value="<?= e($fill('domain')) ?>">
+          <?php if (isset($errors['domain'])): ?><span class="field-error"><?= e($errors['domain']) ?></span><?php endif; ?>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Reseller</span>
+          <input type="text" name="reseller" class="mono" placeholder="* (all resellers)"
+                 value="<?= e($fill('reseller', '*')) ?>">
+        </label>
+
+        <label class="field">
+          <span class="field-label">User</span>
+          <input type="text" name="user" class="mono" placeholder="* (all users)"
+                 value="<?= e($fill('user', '*')) ?>">
+          <span class="field-hint">Leave blank to default to * (all users).</span>
+        </label>
+
+      <?php else: ?>
+        <h2 class="card-title">Scope filters</h2>
+        <dl class="details">
+          <div><dt>Account scope</dt><dd><?= e($tokenScope !== '' ? $tokenScope : '—') ?></dd></div>
+          <div><dt>Domain</dt><dd class="mono"><?= e($tokenDomain !== '' ? $tokenDomain : '*') ?></dd></div>
+        </dl>
+        <p class="muted small">Reseller and domain come from your token and cannot be changed here.</p>
+
+        <label class="field">
+          <span class="field-label">User</span>
+          <input type="text" name="user" class="mono" placeholder="* (all users)"
+                 value="<?= e($fill('user', '*')) ?>">
+          <span class="field-hint">Leave blank to default to * (all users).</span>
+        </label>
       <?php endif; ?>
     </section>
   </div>

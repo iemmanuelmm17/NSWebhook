@@ -75,7 +75,12 @@ run list \
   'badge-active' \
   'badge-error' \
   'webhook.example.com/event' \
-  'zz99887766'
+  'zz99887766' \
+  'Expires (ET)' \
+  'data-sort' \
+  'data-status-filter' \
+  'data-export' \
+  'href="/docs"'
 
 run list-empty \
   'No subscriptions yet'
@@ -84,13 +89,38 @@ run show \
   'Scope filters' \
   'Posts attempted' \
   'abc123def456' \
-  'Copy id'
+  'Copy id' \
+  'Created (ET)'
 
 run create-form \
   'Event model' \
   'Post URL' \
-  'User scope' \
-  'Create subscription'
+  'name="domain"' \
+  'Create subscription' \
+  '!name="user-scope"' \
+  '!name="preferred-server"' \
+  '!name="subscription-geo-support"' \
+  '!name="subscription-expires-datetime"'
+
+run create-form-super \
+  'name="domain"' \
+  'name="reseller"' \
+  '!name="user-scope"'
+
+run create-form-office \
+  '!name="domain"' \
+  '!name="reseller"' \
+  '!name="user-scope"' \
+  'name="user"' \
+  '1180.DynaCloud' \
+  'Office Manager'
+
+run docs \
+  'Message payload' \
+  'Messagesession payload' \
+  'data-tip' \
+  'docs/payloads.json' \
+  'type-chip'
 
 # --- Create / update / delete ------------------------------------------------
 run create-valid \

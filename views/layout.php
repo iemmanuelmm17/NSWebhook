@@ -46,6 +46,7 @@ if ($displayName === '') {
       <?php if ($signedIn): ?>
         <a class="nav-link" href="/">Subscriptions</a>
         <a class="nav-link" href="/subscriptions/create">New</a>
+        <a class="nav-link" href="/docs">Docs</a>
       <?php endif; ?>
       <?php if ($signedIn): ?>
         <span class="user-chip" title="<?= e($currentUser['username'] ?? ($currentUser['login'] ?? '')) ?>">
@@ -77,12 +78,14 @@ if ($displayName === '') {
     </div>
   <?php endif; ?>
 
-  <?php foreach (Session::pullFlashes() as $flash): ?>
-    <div class="flash flash-<?= e($flash['type']) ?>" role="status">
-      <span><?= e($flash['message']) ?></span>
-      <button type="button" class="flash-close" data-dismiss aria-label="Dismiss">&times;</button>
-    </div>
-  <?php endforeach; ?>
+  <div class="toasts" data-toasts aria-live="polite">
+    <?php foreach (Session::pullFlashes() as $flash): ?>
+      <div class="toast toast-<?= e($flash['type']) ?>" data-toast role="status">
+        <span class="toast-msg"><?= e($flash['message']) ?></span>
+        <button type="button" class="toast-close" data-toast-close aria-label="Dismiss">&times;</button>
+      </div>
+    <?php endforeach; ?>
+  </div>
 
   <?= $content ?>
 </main>

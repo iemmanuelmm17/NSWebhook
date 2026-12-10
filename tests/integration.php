@@ -156,8 +156,9 @@ HttpClient::$testTransport = static function (string $method, string $url, ?stri
 $csrf = Session::csrf();
 
 $authedScenarios = [
-    'list', 'list-empty', 'show', 'create-form', 'create-valid', 'create-invalid',
-    'update-ok', 'delete-ok', 'csrf-fail', 'expired-token', 'logout',
+    'list', 'list-empty', 'show', 'create-form', 'create-form-office', 'create-form-super',
+    'create-valid', 'create-invalid', 'update-ok', 'delete-ok',
+    'csrf-fail', 'expired-token', 'logout', 'docs',
 ];
 if (in_array($scenario, $authedScenarios, true)) {
     $_SESSION['_ns_auth'] = [
@@ -199,7 +200,20 @@ switch ($scenario) {
         break;
 
     case 'create-form':
+    case 'create-form-super':
         $_SERVER['REQUEST_URI'] = '/subscriptions/create';
+        break;
+
+    case 'create-form-office':
+        // Office Manager tokens hide reseller/domain and pin them to the
+        // domain carried on the token.
+        $_SESSION['_ns_auth']['user']['scope'] = 'Office Manager';
+        $_SESSION['_ns_auth']['user']['domain'] = '1180.DynaCloud';
+        $_SERVER['REQUEST_URI'] = '/subscriptions/create';
+        break;
+
+    case 'docs':
+        $_SERVER['REQUEST_URI'] = '/docs';
         break;
 
     case 'create-valid':
@@ -209,13 +223,9 @@ switch ($scenario) {
             'csrf'                         => $csrf,
             'model'                        => 'message',
             'post-url'                     => 'https://hooks.example.com/ns',
-            'subscription-geo-support'     => 'yes',
-            'preferred-server'             => 'core2.example.com',
-            'subscription-expires-datetime'=> '2027-01-15T09:30',
-            'user-scope'                   => 'Advanced User',
             'reseller'                     => '*',
             'domain'                       => 'acme.example.com',
-            'user'                         => '*',
+            'user'                         => '',
         ];
         break;
 

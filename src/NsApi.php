@@ -63,11 +63,19 @@ final class NsApi
         $data = $this->asArray($resp['json']);
 
         if ($resp['status'] < 200 || $resp['status'] >= 300) {
-            throw new ApiException(
-                $this->message($data, $resp, 'Authentication failed.'),
+            $apiMessage = $this->apiMessage($data);
+            if ($apiMessage === null) {
+                $apiMessage = ($body['grant_type'] ?? '') === 'refresh_token'
+                    ? 'Your session has expired. Please sign in again.'
+                    : 'Sign-in failed. Please check your username and password.';
+            }
+            error_log(sprintf(
+                '[NSWebhook] Token request failed (HTTP %d): %s',
                 $resp['status'],
-                $data,
-            );
+                substr($resp['body'], 0, 500),
+            ));
+
+            throw new ApiException($apiMessage, $resp['status'], $data);
         }
 
         if (empty($data['access_token']) || !is_string($data['access_token'])) {
@@ -226,9 +234,40 @@ final class NsApi
     }
 
     /**
+     * Build a user-facing error message. Never exposes raw HTTP status
+     * codes — the API's own message is preferred, otherwise a friendly
+     * explanation of what went wrong. Details go to the server log.
+     *
      * @param array{status: int, body: string, json: mixed} $resp
      */
     private function message(array $data, array $resp, string $fallback): string
+    {
+        $apiMessage = $this->apiMessage($data);
+        if ($apiMessage !== null) {
+            return $apiMessage;
+        }
+
+        error_log(sprintf(
+            '[NSWebhook] API error (HTTP %d): %s',
+            $resp['status'],
+            substr($resp['body'], 0, 500),
+        ));
+
+        return match (true) {
+            $resp['status'] >= 500 => 'The API server is having trouble right now. Please try again in a moment.',
+            $resp['status'] === 400, $resp['status'] === 422 =>
+                'The API could not accept some of the submitted information. Please review the form and try again.',
+            $resp['status'] === 401 => 'You are not authorized for this request. Please sign in again.',
+            $resp['status'] === 403 => 'Your account does not have permission to perform this action.',
+            $resp['status'] === 404 => 'That record could not be found — it may have been deleted.',
+            $resp['status'] === 409 => 'That request conflicts with an existing record.',
+            $resp['status'] === 429 => 'Too many requests — please wait a moment and try again.',
+            default => $fallback,
+        };
+    }
+
+    /** A specific, human-readable message the API returned (if any). */
+    private function apiMessage(array $data): ?string
     {
         foreach (['message', 'error_description', 'error', 'detail'] as $key) {
             if (isset($data[$key]) && is_string($data[$key]) && trim($data[$key]) !== '') {
@@ -236,16 +275,7 @@ final class NsApi
             }
         }
 
-        $snippet = trim((string) preg_replace('/\s+/', ' ', $resp['body']));
-        if ($resp['status'] > 0 && $snippet !== '') {
-            $snippet = function_exists('mb_substr')
-                ? mb_substr($snippet, 0, 180)
-                : substr($snippet, 0, 180);
-
-            return sprintf('%s (HTTP %d: %s)', $fallback, $resp['status'], $snippet);
-        }
-
-        return $resp['status'] > 0 ? sprintf('%s (HTTP %d)', $fallback, $resp['status']) : $fallback;
+        return null;
     }
 
     /** @return array<string, mixed> */

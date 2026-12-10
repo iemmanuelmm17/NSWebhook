@@ -9,12 +9,35 @@ delete** webhook subscriptions from a dark-mode-friendly dashboard.
 - **Login page** — authenticates against the NetSapiens OAuth token endpoint
   (`POST /ns-api/v2/tokens`, `grant_type=password`) using the `client_id` /
   `client_secret` from the config file. Refresh tokens are handled transparently.
+- **Scope-driven forms** — the user-scope dropdown is gone; the scope always
+  comes from the signed-in token:
+  - **Super User** → domain field shown and *required*, reseller shown (defaults `*`)
+  - **any other scope** (e.g. Office Manager) → reseller/domain hidden; domain is
+    taken from the token
+  - `user` left blank defaults to `*`; geo support is fixed to `yes`;
+    preferred-server and expires are not collected (hidden)
 - **Subscription management**
-  - **View list** — `GET /ns-api/v2/subscriptions` with status/health stats and a live filter
+  - **View list** — `GET /ns-api/v2/subscriptions` with separate **Domain** and
+    **User** columns, **sortable headers** (click any column), status totals that
+    **filter the table when clicked**, a live text filter, and **Export Excel**
+    (exports exactly the rows currently shown)
   - **View one** — `GET /ns-api/v2/subscriptions/{id}`
   - **Add** — `POST /ns-api/v2/subscriptions`
-  - **Update** — `PUT /ns-api/v2/subscriptions/{id}` (incl. resetting `error-count` / `posts-count` to `0`)
+  - **Update** — `PUT /ns-api/v2/subscriptions/{id}` (incl. resetting
+    `error-count` / `posts-count` to `0`)
   - **Delete** — `DELETE /ns-api/v2/subscriptions/{id}` with confirmation
+- **Eastern-time display** — all timestamps are shown in US Eastern
+  (`America/New_York`); the API's own timezone is configured with `api_timezone`
+  (default `UTC`).
+- **Toast notifications** — every successful add/update/delete (and every error)
+  appears as an auto-dismissing toast; no raw HTTP status codes are ever shown —
+  errors are plain-language messages, details go to the server log.
+- **Docs tab** — a read-only payload reference (`/docs`) rendered from the
+  git-tracked `docs/payloads.json` file: the JSON your endpoint receives per
+  model (`message`, `messagesession` to start), values **redacted**, and a
+  hover **tooltip** on every field explaining its type (string, int, float,
+  datetime, null, …) and meaning. There is no UI to create/edit/delete docs —
+  they are managed through the file only.
 - **Dark mode** — toggle in the header, persisted in `localStorage`,
   defaults to the OS `prefers-color-scheme`.
 - Session-hardened cookies (`HttpOnly`, `SameSite=Lax`), CSRF tokens on every
@@ -24,6 +47,8 @@ delete** webhook subscriptions from a dark-mode-friendly dashboard.
 
 - PHP **8.1+** with `json` (and preferably `curl`; streams are used as fallback)
 - Outbound HTTPS access to your NetSapiens API server
+- Apache with `mod_rewrite` (for the bundled `.htaccess`) or any server that can
+  route unknown paths to `public/index.php`
 
 ## Setup
 
@@ -33,6 +58,7 @@ delete** webhook subscriptions from a dark-mode-friendly dashboard.
    'api_base_url'  => 'https://ns-api.com',   // your server hostname
    'client_id'     => '...',
    'client_secret' => '...',
+   'api_timezone'  => 'UTC',                  // timezone the API writes stamps in
    ```
 
    To keep real secrets out of git, create `config/config.local.php` (git-ignored)
@@ -44,12 +70,31 @@ delete** webhook subscriptions from a dark-mode-friendly dashboard.
    php -S 0.0.0.0:8080 -t public public/index.php
    ```
 
-   Then open `http://localhost:8080`. For production, point your web server's
-   document root at `public/` (Apache/nginx) — no rewrite rules are required
-   beyond routing unknown paths to `public/index.php`.
+   Then open `http://localhost:8080`.
 
 3. **Sign in** with the NetSapiens username/password that has rights to manage
    event subscriptions for the scope you need.
+
+## Deployment (plain URL, no port)
+
+Point the Apache **document root straight at `public/`** — the bundled
+`public/.htaccess` routes every non-file request through `index.php`, so the
+portal is simply `https://your-host/` (no `:8080` needed):
+
+```apache
+<VirtualHost *:443>
+    ServerName portal.example.com
+    DocumentRoot /var/www/nswebhook/public
+    <Directory /var/www/nswebhook/public>
+        AllowOverride All
+        Require all granted
+    </Directory>
+</VirtualHost>
+```
+
+Alternatively keep the document root at the **repository root**: the top-level
+`.htaccess` forwards everything into `public/` and blocks internal directories
+(`config`, `src`, `views`, `tests`, `docs`, `.git`, …) from being served.
 
 ## Demo mode (no credentials required)
 
@@ -63,11 +108,21 @@ Before going live: set `demo_mode` to `false` (or delete
 `config/config.local.php`) and put your real `client_id` / `client_secret`
 in the config. OAuth calls are only made when demo mode is off.
 
+## Docs tab (payload reference)
+
+`docs/payloads.json` is the single source of truth for the `/docs` page. Each
+entry has a `key` (the subscription model), a `fields` map
+(`type` + `note` per variable) and a redacted `payload` example. The page
+renders that JSON with hover tooltips per field — **view-only in the UI**; to
+change the documentation, edit the file (a PHP or JSON file both work — the
+controller reads JSON).
+
 ## Tests
 
-`tests/run.sh` runs 15 end-to-end scenarios (login success/failure/logout,
-list/empty/view/create/update/delete, validation errors, CSRF rejection,
-token refresh, 404) against `public/index.php` with a mocked API transport:
+`tests/run.sh` runs 18 end-to-end scenarios (login success/failure/logout,
+list/empty/view/create/update/delete, Super User vs Office Manager forms,
+docs page, validation errors, CSRF rejection, token refresh, 404) against
+`public/index.php` with a mocked API transport:
 
 ```bash
 bash tests/run.sh                 # needs a PHP 8.1+ CLI
@@ -90,16 +145,21 @@ All PHP files can additionally be syntax-checked with `php -l`.
 | GET    | `/subscriptions/{id}/edit`   | Edit form             |
 | POST   | `/subscriptions/{id}/edit`   | Update                |
 | POST   | `/subscriptions/{id}/delete` | Delete                |
+| GET    | `/docs`                      | Payload reference     |
 
 ## Project layout
 
 ```
-config/config.php        client id/secret, API base URL, app name
+config/config.php        client id/secret, API base URL, timezone, app name
+docs/payloads.json       redacted per-model payload examples + field tooltips
 public/index.php         front controller + router
-public/assets/           CSS (light/dark themes) and JS
+public/.htaccess         Apache rewrite → index.php
+.htaccess                Apache rewrite → public/ (root-docroot setups)
+public/assets/           CSS (light/dark themes) and JS (toasts/sort/export)
 src/                     Config, HTTP client, NsApi OAuth/CRUD client,
                          Auth/Session, controllers, router
-views/                   PHP templates (layout, login, subscriptions/*)
+views/                   PHP templates (layout, login, docs, subscriptions/*)
+tests/                   integration suite with mocked API transport
 ```
 
 ## Notes on the API
@@ -109,10 +169,10 @@ views/                   PHP templates (layout, login, subscriptions/*)
   [Update](https://docs.ns-api.com/v44.4/reference/updatesubscription),
   [Delete](https://docs.ns-api.com/v44.4/reference/deletesubscription),
   [Token](https://docs.ns-api.com/v44.4/reference/post_tokens).
-- The `PUT` endpoint documents `model`, `post-url`, `subscription-geo-support`,
-  `subscription-expires-datetime`, `preferred-server`, `error-count` and
-  `posts-count` as editable — the edit form mirrors exactly that. Scope filters
-  (`user-scope`, `reseller`, `domain`, `user`) are set at creation time.
+- Scope filters (`user-scope`, `reseller`, `domain`, `user`) are set at
+  creation time; the `user-scope` sent to the API always mirrors the token.
+- The edit form only sends the fields the `PUT` endpoint documents as safely
+  editable here (`model`, `post-url`, optional counter resets).
 - Counter resets are only accepted with the value `0` (handled by the checkboxes).
 - New subscriptions report `pending` until the first successful post, then
   `active`; repeated failures flip them to `error`.
@@ -121,5 +181,6 @@ views/                   PHP templates (layout, login, subscriptions/*)
 
 - Never commit real credentials — use `config/config.local.php`.
 - All forms carry a per-session CSRF token; sessions regenerate on logout.
-- API errors are surfaced to the user, but unhandled errors only go to the
-  server log (`error_log`).
+- API/HTTP error details are written to `error_log`; users only ever see
+  friendly messages.
+- Internal directories are never web-served (see `.htaccess` rules).

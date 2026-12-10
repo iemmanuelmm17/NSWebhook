@@ -20,29 +20,8 @@ final class SubscriptionController
         'voicemail',
     ];
 
-    /** User scopes accepted by the API. */
-    private const SCOPES = [
-        'Basic User',
-        'Simple User',
-        'Advanced User',
-        'Call Center Agent',
-        'Site Manager',
-        'Call Center Supervisor',
-        'Office Manager',
-        'Reseller',
-        'Super User',
-        'NDP',
-        'No Portal',
-    ];
-
-    /** Fields the PUT endpoint documents as editable. */
-    private const UPDATE_FIELDS = [
-        'model',
-        'post-url',
-        'subscription-geo-support',
-        'subscription-expires-datetime',
-        'preferred-server',
-    ];
+    /** Scope that may choose its own domain/reseller filters. */
+    private const SUPER_USER_SCOPE = 'Super User';
 
     public function __construct(
         private readonly Auth $auth,
@@ -83,7 +62,6 @@ final class SubscriptionController
             view('subscriptions/index', [
                 'subscriptions' => $subscriptions,
                 'stats'         => $stats,
-                'models'        => self::MODELS,
             ]),
             ['title' => 'Subscriptions'],
         );
@@ -101,7 +79,6 @@ final class SubscriptionController
             view('subscriptions/show', [
                 'subscription' => $subscription,
                 'models'       => self::MODELS,
-                'scopes'       => self::SCOPES,
             ]),
             ['title' => 'Subscription'],
         );
@@ -123,7 +100,6 @@ final class SubscriptionController
                 'errors'   => [],
                 'apiError' => null,
                 'models'   => self::MODELS,
-                'scopes'   => self::SCOPES,
             ]),
             ['title' => 'New subscription'],
         );
@@ -135,7 +111,29 @@ final class SubscriptionController
         Session::requireCsrf();
 
         $old = $this->oldInput();
-        [$errors, $payload] = $this->validate($old, false);
+        [$errors, $payload] = $this->validate($old);
+
+        // Scope fields come from the signed-in token, never from the form.
+        $user = trim((string) ($old['user'] ?? ''));
+        $payload['user'] = $user === '' ? '*' : $user;
+        $payload['user-scope'] = $this->tokenScope();
+        $payload['subscription-geo-support'] = 'yes';
+
+        if ($this->isSuperUser()) {
+            // Super User picks the domain explicitly; reseller defaults to *.
+            $domain = trim((string) ($old['domain'] ?? ''));
+            if ($domain === '') {
+                $errors['domain'] = 'Domain is required for Super User accounts.';
+            }
+            $payload['domain'] = $domain;
+            $reseller = trim((string) ($old['reseller'] ?? ''));
+            $payload['reseller'] = $reseller === '' ? '*' : $reseller;
+        } else {
+            // Everyone else is pinned to the domain on their token.
+            $tokenDomain = trim((string) (Auth::sessionUser()['domain'] ?? ''));
+            $payload['domain'] = $tokenDomain === '' ? '*' : $tokenDomain;
+            $payload['reseller'] = '*';
+        }
 
         if ($errors !== []) {
             $this->renderForm('create', $old, $old, $errors, null);
@@ -182,10 +180,9 @@ final class SubscriptionController
         );
 
         $old = $this->oldInput();
-        [$errors, $payload] = $this->validate($old, true);
+        [$errors, $payload] = $this->validate($old);
 
-        // Only the fields documented for PUT, plus optional counter resets.
-        $payload = array_intersect_key($payload, array_flip(self::UPDATE_FIELDS));
+        // Optional counter resets (the API only accepts 0).
         if (!empty($old['reset_errors'])) {
             $payload['error-count'] = 0;
         }
@@ -268,13 +265,14 @@ final class SubscriptionController
     }
 
     /**
-     * Validate submitted fields into an API payload.
+     * Validate the fields shared by create and update (model + post URL).
+     * Scope filters, geo support and expiry are derived server-side.
      *
      * @param array<string, mixed> $input
      *
      * @return array{0: array<string, string>, 1: array<string, mixed>} [errors, payload]
      */
-    private function validate(array $input, bool $isUpdate): array
+    private function validate(array $input): array
     {
         $errors = [];
         $payload = [];
@@ -296,61 +294,20 @@ final class SubscriptionController
             $payload['post-url'] = $url;
         }
 
-        $geo = (string) ($input['subscription-geo-support'] ?? 'yes');
-        $payload['subscription-geo-support'] = in_array($geo, ['yes', 'no'], true) ? $geo : 'yes';
-
-        $expires = trim((string) ($input['subscription-expires-datetime'] ?? ''));
-        if ($expires !== '') {
-            $normalized = $this->normalizeDatetime($expires);
-            if ($normalized === null) {
-                $errors['subscription-expires-datetime'] = 'Enter a valid date and time.';
-            } else {
-                $payload['subscription-expires-datetime'] = $normalized;
-            }
-        }
-
-        $server = trim((string) ($input['preferred-server'] ?? ''));
-        if ($server !== '') {
-            $payload['preferred-server'] = $server;
-        }
-
-        if ($isUpdate) {
-            // Scope filters are set at creation time and not editable via PUT.
-            return [$errors, $payload];
-        }
-
-        $scope = (string) ($input['user-scope'] ?? '');
-        if (!in_array($scope, self::SCOPES, true)) {
-            $errors['user-scope'] = 'Choose a user scope.';
-        } else {
-            $payload['user-scope'] = $scope;
-        }
-
-        foreach (['reseller', 'domain', 'user'] as $field) {
-            $value = trim((string) ($input[$field] ?? ''));
-            $payload[$field] = $value === '' ? '*' : $value;
-        }
-
         return [$errors, $payload];
     }
 
-    /** Convert "YYYY-MM-DDTHH:MM[:SS]" to the API's "YYYY-MM-DD HH:MM:SS". */
-    private function normalizeDatetime(string $value): ?string
+    /** Scope granted by the signed-in token (e.g. "Super User"). */
+    private function tokenScope(): string
     {
-        $value = str_replace('T', ' ', trim($value));
-        if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $value)) {
-            $value .= ':00';
-        }
-        if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $value)) {
-            return null;
-        }
+        $scope = trim((string) (Auth::sessionUser()['scope'] ?? ''));
 
-        $date = DateTime::createFromFormat('Y-m-d H:i:s', $value);
-        if ($date === false || $date->format('Y-m-d H:i:s') !== $value) {
-            return null;
-        }
+        return $scope === '' ? 'Basic User' : $scope;
+    }
 
-        return $value;
+    private function isSuperUser(): bool
+    {
+        return $this->tokenScope() === self::SUPER_USER_SCOPE;
     }
 
     /**
@@ -375,7 +332,6 @@ final class SubscriptionController
                 'errors'   => $errors,
                 'apiError' => $apiError,
                 'models'   => self::MODELS,
-                'scopes'   => self::SCOPES,
                 'current'  => $current,
             ]),
             ['title' => $mode === 'edit' ? 'Edit subscription' : 'New subscription'],

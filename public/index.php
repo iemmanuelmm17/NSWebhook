@@ -32,8 +32,11 @@ $router->add('POST', '/logout', static fn () => $authController->logout());
 
 $subscriptions = new SubscriptionController($auth, $api, $config);
 
+$docs = new DocsController();
+
 $router->add('GET', '/', static fn () => $subscriptions->index());
 $router->add('GET', '/subscriptions', static fn () => $subscriptions->index());
+$router->add('GET', '/docs', static fn () => $docs->index());
 
 // Static segments must be registered before '/subscriptions/{id}'.
 $router->add('GET', '/subscriptions/create', static fn () => $subscriptions->createForm());
@@ -56,14 +59,24 @@ try {
         redirect('/login');
     }
 
+    // Friendly message only — HTTP codes stay in the server log.
     $status = $e->getStatus();
-    http_response_code($status >= 400 && $status < 600 ? $status : 500);
+    http_response_code($status >= 400 && $status < 500 ? $status : 502);
     echo layout(
         view('error', [
-            'title'   => 'API error',
+            'title'   => 'Something went wrong',
             'message' => $e->getMessage(),
         ]),
-        ['title' => 'API error'],
+        ['title' => 'Error'],
+    );
+} catch (NetworkException $e) {
+    http_response_code(503);
+    echo layout(
+        view('error', [
+            'title'   => 'Cannot reach the API',
+            'message' => $e->getMessage(),
+        ]),
+        ['title' => 'Connection problem'],
     );
 } catch (Throwable $e) {
     error_log(sprintf(
