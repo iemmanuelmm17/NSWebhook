@@ -1,0 +1,256 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * NetSapiens API v2 client: OAuth2 token endpoint plus the
+ * event-subscription CRUD endpoints.
+ *
+ * @see https://docs.ns-api.com/v44.4/reference/post_tokens
+ * @see https://docs.ns-api.com/v44.4/reference/readsubscriptions
+ */
+final class NsApi
+{
+    public function __construct(
+        private readonly Config $config,
+        private readonly HttpClient $http,
+    ) {
+    }
+
+    // ------------------------------------------------------------------
+    // Authentication (OAuth 2.0 password / refresh_token grants)
+    // ------------------------------------------------------------------
+
+    /**
+     * Exchange a username + password for an access token.
+     *
+     * @return array{access_token: string, refresh_token: string, expires_at: int, user: array<string, string>}
+     */
+    public function login(string $username, string $password): array
+    {
+        return $this->requestToken([
+            'grant_type'    => 'password',
+            'client_id'     => $this->config->str('client_id'),
+            'client_secret' => $this->config->str('client_secret'),
+            'username'      => $username,
+            'password'      => $password,
+        ]);
+    }
+
+    /**
+     * Exchange a refresh token for a new access token.
+     *
+     * @return array{access_token: string, refresh_token: string, expires_at: int, user: array<string, string>}
+     */
+    public function refresh(string $refreshToken): array
+    {
+        return $this->requestToken([
+            'grant_type'     => 'refresh_token',
+            'client_id'      => $this->config->str('client_id'),
+            'client_secret'  => $this->config->str('client_secret'),
+            'refresh_token'  => $refreshToken,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return array{access_token: string, refresh_token: string, expires_at: int, user: array<string, string>}
+     */
+    private function requestToken(array $body): array
+    {
+        $resp = $this->http->request('POST', $this->base() . '/ns-api/v2/tokens', $body);
+        $data = $this->asArray($resp['json']);
+
+        if ($resp['status'] < 200 || $resp['status'] >= 300) {
+            throw new ApiException(
+                $this->message($data, $resp, 'Authentication failed.'),
+                $resp['status'],
+                $data,
+            );
+        }
+
+        if (empty($data['access_token']) || !is_string($data['access_token'])) {
+            throw new ApiException('The API returned an unexpected token response.', $resp['status'], $data);
+        }
+
+        $expiresIn = (int) ($data['expires_in'] ?? 3600);
+
+        return [
+            'access_token'  => $data['access_token'],
+            'refresh_token' => is_string($data['refresh_token'] ?? null) ? $data['refresh_token'] : '',
+            // Refresh 30s before the API-side expiry to avoid racing it.
+            'expires_at'    => time() + max(60, $expiresIn - 30),
+            'user'          => [
+                'username'     => (string) ($data['username'] ?? ''),
+                'login'        => (string) ($data['login'] ?? ''),
+                'display_name' => (string) ($data['displayName'] ?? ''),
+                'email'        => (string) ($data['user_email'] ?? ''),
+                'scope'        => (string) ($data['scope'] ?? ''),
+                'domain'       => (string) ($data['domain'] ?? ''),
+                'territory'    => (string) ($data['territory'] ?? ''),
+                'uid'          => (string) ($data['uid'] ?? ''),
+            ],
+        ];
+    }
+
+    // ------------------------------------------------------------------
+    // Event subscriptions
+    // ------------------------------------------------------------------
+
+    /** @return list<array<string, mixed>> */
+    public function listSubscriptions(string $token): array
+    {
+        $resp = $this->http->request('GET', $this->subscriptionsUrl(), null, $this->auth($token));
+        $this->assertOk($resp, 'Unable to load subscriptions.');
+
+        if ($resp['body'] !== '' && $resp['json'] === null) {
+            throw new ApiException('The API returned an invalid (non-JSON) response.', $resp['status']);
+        }
+
+        $data = $resp['json'];
+        if (is_array($data) && isset($data['subscriptions']) && is_array($data['subscriptions'])) {
+            $data = $data['subscriptions'];
+        }
+        if (!is_array($data)) {
+            throw new ApiException('Unexpected response while listing subscriptions.', $resp['status']);
+        }
+
+        $list = [];
+        foreach ($data as $row) {
+            if (is_array($row)) {
+                $list[] = $row;
+            }
+        }
+
+        return $list;
+    }
+
+    /** @return array<string, mixed> */
+    public function getSubscription(string $token, string $id): array
+    {
+        $resp = $this->http->request(
+            'GET',
+            $this->subscriptionsUrl($id),
+            null,
+            $this->auth($token),
+        );
+        $this->assertOk($resp, 'Unable to load the subscription.');
+
+        $data = $this->asArray($resp['json']);
+        if ($data === []) {
+            throw new ApiException('The API returned an empty subscription record.', $resp['status']);
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return array<string, mixed> The created record (includes the new id)
+     */
+    public function createSubscription(string $token, array $payload): array
+    {
+        $resp = $this->http->request(
+            'POST',
+            $this->subscriptionsUrl(),
+            $payload,
+            $this->auth($token),
+        );
+        $this->assertOk($resp, 'Unable to create the subscription.');
+
+        return $this->asArray($resp['json']);
+    }
+
+    /** @param array<string, mixed> $payload */
+    public function updateSubscription(string $token, string $id, array $payload): void
+    {
+        $resp = $this->http->request(
+            'PUT',
+            $this->subscriptionsUrl($id),
+            $payload,
+            $this->auth($token),
+        );
+        $this->assertOk($resp, 'Unable to update the subscription.');
+    }
+
+    public function deleteSubscription(string $token, string $id): void
+    {
+        $resp = $this->http->request(
+            'DELETE',
+            $this->subscriptionsUrl($id),
+            null,
+            $this->auth($token),
+        );
+        $this->assertOk($resp, 'Unable to delete the subscription.');
+    }
+
+    // ------------------------------------------------------------------
+    // Internals
+    // ------------------------------------------------------------------
+
+    private function base(): string
+    {
+        return rtrim($this->config->str('api_base_url', 'https://ns-api.com'), '/');
+    }
+
+    private function subscriptionsUrl(string $id = ''): string
+    {
+        $url = $this->base() . '/ns-api/v2/subscriptions';
+        if ($id !== '') {
+            $url .= '/' . rawurlencode($id);
+        }
+
+        return $url;
+    }
+
+    /** @return list<string> */
+    private function auth(string $token): array
+    {
+        return ['Authorization: Bearer ' . $token];
+    }
+
+    /** @param array{status: int, body: string, json: mixed} $resp */
+    private function assertOk(array $resp, string $fallback): void
+    {
+        if ($resp['status'] >= 200 && $resp['status'] < 300) {
+            return;
+        }
+
+        throw new ApiException(
+            $this->message($this->asArray($resp['json']), $resp, $fallback),
+            $resp['status'],
+            $this->asArray($resp['json']),
+        );
+    }
+
+    /**
+     * @param array{status: int, body: string, json: mixed} $resp
+     */
+    private function message(array $data, array $resp, string $fallback): string
+    {
+        foreach (['message', 'error_description', 'error', 'detail'] as $key) {
+            if (isset($data[$key]) && is_string($data[$key]) && trim($data[$key]) !== '') {
+                return trim($data[$key]);
+            }
+        }
+
+        $snippet = trim((string) preg_replace('/\s+/', ' ', $resp['body']));
+        if ($resp['status'] > 0 && $snippet !== '') {
+            $snippet = function_exists('mb_substr')
+                ? mb_substr($snippet, 0, 180)
+                : substr($snippet, 0, 180);
+
+            return sprintf('%s (HTTP %d: %s)', $fallback, $resp['status'], $snippet);
+        }
+
+        return $resp['status'] > 0 ? sprintf('%s (HTTP %d)', $fallback, $resp['status']) : $fallback;
+    }
+
+    /** @return array<string, mixed> */
+    private function asArray(mixed $value): array
+    {
+        return is_array($value) ? $value : [];
+    }
+}
