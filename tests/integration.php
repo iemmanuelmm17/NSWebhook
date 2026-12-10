@@ -1,0 +1,301 @@
+<?php
+
+/**
+ * Integration test harness for the NSWebhook portal.
+ *
+ * Boots the application bootstrap (autoloader + session), installs a mocked
+ * NetSapiens HTTP transport, then includes public/index.php with a scripted
+ * request. Prints the captured response plus session meta for the runner
+ * (tests/run.sh) to assert on.
+ *
+ * Usage: php tests/integration.php <scenario>
+ */
+
+declare(strict_types=1);
+
+error_reporting(E_ALL);
+ini_set('display_errors', '1');
+
+$scenario = $argv[1] ?? '';
+if ($scenario === '') {
+    fwrite(STDERR, "usage: php tests/integration.php <scenario>\n");
+    exit(2);
+}
+
+// ---------------------------------------------------------------------------
+// Environment + application bootstrap (registers the autoloader, starts the
+// session). public/index.php will require it again — safely, it is idempotent.
+// ---------------------------------------------------------------------------
+
+$_SERVER['HTTP_HOST'] = 'localhost';
+$_SERVER['HTTPS'] = 'on';
+$_SERVER['REQUEST_URI'] = '/';
+$_SERVER['REQUEST_METHOD'] = 'GET';
+$_POST = [];
+
+session_id('test-' . $scenario);
+require dirname(__DIR__) . '/src/bootstrap.php';
+
+// ---------------------------------------------------------------------------
+// Mocked NetSapiens API responses
+// ---------------------------------------------------------------------------
+
+$fakeSubscription = [
+    'id'                             => 'abc123def456',
+    'model'                          => 'call',
+    'post-url'                       => 'https://webhook.example.com/event',
+    'subscription-geo-support'       => 'yes',
+    'user-scope'                     => 'Super User',
+    'reseller'                       => '*',
+    'domain'                         => '*',
+    'user'                           => '*',
+    'subscription-creation-datetime' => '2026-11-02 10:15:00',
+    'subscription-expires-datetime'  => '2046-11-02 10:15:00',
+    'preferred-server'               => 'core1.example.com',
+    'current-active-server'          => 'core1.example.com',
+    'status'                         => 'active',
+    'error-count'                    => 2,
+    'posts-count'                    => 42,
+];
+
+$fakeSubscriptionTwo = [
+    'id'                             => 'zz99887766',
+    'model'                          => 'cdr',
+    'post-url'                       => 'https://webhook.example.com/cdr',
+    'subscription-geo-support'       => 'no',
+    'user-scope'                     => 'Office Manager',
+    'reseller'                       => 'res1',
+    'domain'                         => 'acme.example.com',
+    'user'                           => 'agent1@acme.example.com',
+    'subscription-creation-datetime' => '2026-12-01 08:00:00',
+    'subscription-expires-datetime'  => '2027-12-01 08:00:00',
+    'preferred-server'               => '',
+    'current-active-server'          => '',
+    'status'                         => 'error',
+    'error-count'                    => 7,
+    'posts-count'                    => 15,
+];
+
+$failAuth = $scenario === 'login-fail';
+$emptyList = $scenario === 'list-empty';
+
+HttpClient::$testTransport = static function (string $method, string $url, ?string $body, array $headers) use ($failAuth, $emptyList, $fakeSubscription, $fakeSubscriptionTwo): array {
+    $json = static fn (array $data, int $status = 200): array => [
+        'status' => $status,
+        'body'   => (string) json_encode($data),
+        'json'   => $data,
+    ];
+
+    // --- OAuth token endpoint --------------------------------------------
+    if (str_ends_with($url, '/ns-api/v2/tokens')) {
+        if ($failAuth) {
+            return $json(['code' => 401, 'message' => 'Invalid username or password supplied.'], 401);
+        }
+
+        $grant = json_decode((string) $body, true) ?: [];
+
+        return $json([
+            'access_token'  => $grant['grant_type'] === 'refresh_token'
+                ? 'refreshed-access-token'
+                : 'mock-access-token',
+            'refresh_token' => $grant['grant_type'] === 'refresh_token'
+                ? 'refreshed-refresh-token'
+                : 'mock-refresh-token',
+            'expires_in'    => 3600,
+            'token_type'    => 'Bearer',
+            'username'      => 'test@domain.example',
+            'displayName'   => 'Test User',
+            'scope'         => 'Super User',
+            'domain'        => '*',
+            'uid'           => 'test@domain.example',
+            'login'         => 'test@domain.example',
+            'client_id'     => 'mock-client',
+        ]);
+    }
+
+    // --- Subscriptions ----------------------------------------------------
+    if (preg_match('#/ns-api/v2/subscriptions$#', $url) === 1) {
+        if ($method === 'POST') {
+            $sent = json_decode((string) $body, true) ?: [];
+
+            return $json(['id' => 'newsub999', 'status' => 'pending'] + $sent);
+        }
+
+        return $json($emptyList ? [] : [$fakeSubscription, $fakeSubscriptionTwo]);
+    }
+
+    if (preg_match('#/ns-api/v2/subscriptions/([^/]+)$#', $url, $m) !== 1) {
+        return $json(['code' => 404, 'message' => 'No route for ' . $url], 404);
+    }
+
+    $id = rawurldecode($m[1]);
+    $known = $id === $fakeSubscription['id'] || $id === $fakeSubscriptionTwo['id'] || $id === 'newsub999';
+    if (!$known) {
+        return $json(['code' => 404, 'message' => 'Subscription not found'], 404);
+    }
+
+    $record = $id === $fakeSubscriptionTwo['id'] ? $fakeSubscriptionTwo : $fakeSubscription;
+
+    if ($method === 'GET') {
+        return $json($record + ['id' => $id]);
+    }
+    if ($method === 'PUT') {
+        return $json(['code' => 202, 'message' => 'Subscription updated'], 202);
+    }
+    if ($method === 'DELETE') {
+        return $json(['code' => 202, 'message' => 'Subscription deleted'], 202);
+    }
+
+    return $json(['code' => 405, 'message' => 'Method not allowed'], 405);
+};
+
+// ---------------------------------------------------------------------------
+// Scripted request
+// ---------------------------------------------------------------------------
+
+$csrf = Session::csrf();
+
+$authedScenarios = [
+    'list', 'list-empty', 'show', 'create-form', 'create-valid', 'create-invalid',
+    'update-ok', 'delete-ok', 'csrf-fail', 'expired-token', 'logout',
+];
+if (in_array($scenario, $authedScenarios, true)) {
+    $_SESSION['_ns_auth'] = [
+        'access_token'  => 'mock-access-token',
+        'refresh_token' => 'mock-refresh-token',
+        'expires_at'    => time() + 3600,
+        'user'          => [
+            'username'     => 'test@domain.example',
+            'login'        => 'test@domain.example',
+            'display_name' => 'Test User',
+            'email'        => 'test@example.com',
+            'scope'        => 'Super User',
+            'domain'       => '*',
+            'territory'    => '*',
+            'uid'          => 'test@domain.example',
+        ],
+    ];
+}
+
+switch ($scenario) {
+    case 'login-page':
+        $_SERVER['REQUEST_URI'] = '/login';
+        break;
+
+    case 'login-success':
+    case 'login-fail':
+        $_SERVER['REQUEST_URI'] = '/login';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['csrf' => $csrf, 'username' => 'test@domain.example', 'password' => 'secret'];
+        break;
+
+    case 'list':
+    case 'list-empty':
+        $_SERVER['REQUEST_URI'] = '/';
+        break;
+
+    case 'show':
+        $_SERVER['REQUEST_URI'] = '/subscriptions/abc123def456';
+        break;
+
+    case 'create-form':
+        $_SERVER['REQUEST_URI'] = '/subscriptions/create';
+        break;
+
+    case 'create-valid':
+        $_SERVER['REQUEST_URI'] = '/subscriptions/create';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = [
+            'csrf'                         => $csrf,
+            'model'                        => 'message',
+            'post-url'                     => 'https://hooks.example.com/ns',
+            'subscription-geo-support'     => 'yes',
+            'preferred-server'             => 'core2.example.com',
+            'subscription-expires-datetime'=> '2027-01-15T09:30',
+            'user-scope'                   => 'Advanced User',
+            'reseller'                     => '*',
+            'domain'                       => 'acme.example.com',
+            'user'                         => '*',
+        ];
+        break;
+
+    case 'create-invalid':
+        $_SERVER['REQUEST_URI'] = '/subscriptions/create';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = [
+            'csrf'       => $csrf,
+            'model'      => 'call',
+            'post-url'   => 'not-a-url',
+            'user-scope' => 'Super User',
+        ];
+        break;
+
+    case 'update-ok':
+        $_SERVER['REQUEST_URI'] = '/subscriptions/abc123def456/edit';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = [
+            'csrf'                => $csrf,
+            'model'               => 'call',
+            'post-url'            => 'https://webhook.example.com/event-v2',
+            'subscription-geo-support' => 'yes',
+            'reset_errors'        => '1',
+        ];
+        break;
+
+    case 'delete-ok':
+        $_SERVER['REQUEST_URI'] = '/subscriptions/abc123def456/delete';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['csrf' => $csrf];
+        break;
+
+    case 'csrf-fail':
+        $_SERVER['REQUEST_URI'] = '/subscriptions/create';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['model' => 'call', 'post-url' => 'https://x.example.com/hook'];
+        break;
+
+    case 'expired-token':
+        $_SESSION['_ns_auth']['expires_at'] = time() - 10;
+        $_SERVER['REQUEST_URI'] = '/';
+        break;
+
+    case 'logout':
+        $_SERVER['REQUEST_URI'] = '/logout';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['csrf' => $csrf];
+        break;
+
+    case 'not-found':
+        $_SERVER['REQUEST_URI'] = '/definitely/not/here';
+        break;
+
+    default:
+        fwrite(STDERR, "unknown scenario: {$scenario}\n");
+        exit(2);
+}
+
+// ---------------------------------------------------------------------------
+// Run the front controller and report
+// ---------------------------------------------------------------------------
+
+ob_start();
+
+register_shutdown_function(static function () use ($scenario): void {
+    $output = ob_get_level() > 0 ? (string) ob_get_clean() : '';
+    $flashes = $_SESSION['_flash'] ?? [];
+    unset($_SESSION['_flash']);
+
+    echo "===OUT===\n";
+    echo $output;
+    echo "\n===META===\n";
+    echo json_encode([
+        'scenario'   => $scenario,
+        'http'       => http_response_code(),
+        'authed'     => isset($_SESSION['_ns_auth']),
+        'access'     => $_SESSION['_ns_auth']['access_token'] ?? null,
+        'flashes'    => $flashes,
+        'output_len' => strlen($output),
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+});
+
+include dirname(__DIR__) . '/public/index.php';

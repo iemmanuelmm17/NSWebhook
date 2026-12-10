@@ -1,0 +1,7 @@
+# Local credential overrides — never commit real secrets.
+config/config.local.php
+
+# Runtime / OS noise
+.DS_Store
+*.log
+/tmp/
