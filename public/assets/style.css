@@ -56,6 +56,10 @@
 
 * { box-sizing: border-box; }
 
+/* The `hidden` attribute must win over any author display rule
+   (e.g. .empty { display: flex } would otherwise ignore it). */
+[hidden] { display: none !important; }
+
 html, body { margin: 0; padding: 0; }
 
 body {
@@ -406,17 +410,20 @@ code {
 .btn-xs { padding: 0.12rem 0.45rem; font-size: 0.72rem; font-weight: 600; }
 .btn-block { width: 100%; }
 
-/* Square icon buttons (table actions) */
+/* Square icon buttons (table actions) — transparent background so the
+   <button> delete action matches the <a> view/edit links exactly. */
 .btn-icon {
   padding: 0.33rem;
   width: 28px;
   height: 28px;
   line-height: 1;
+  background: transparent;
+  border-color: transparent;
   color: var(--text-soft);
 }
 .btn-icon svg { display: block; pointer-events: none; }
 .btn-icon:hover { background: var(--surface-3); color: var(--accent); }
-.btn-icon-danger { color: var(--muted); }
+.btn-icon-danger { color: var(--text-soft); }
 .btn-icon-danger:hover { background: var(--danger-soft); color: var(--danger); }
 .btn-icon:disabled { opacity: 0.5; cursor: wait; }
 
