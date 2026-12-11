@@ -24,8 +24,10 @@ delete** webhook subscriptions from a dark-mode-friendly dashboard.
     (exports exactly the rows currently shown)
   - **View one** — `GET /ns-api/v2/subscriptions/{id}`
   - **Add** — `POST /ns-api/v2/subscriptions`
-  - **Update** — `PUT /ns-api/v2/subscriptions/{id}`
+  - **Update** — `PUT /ns-api/v2/subscriptions/{id}` (domain-scoped roles use
+    `PUT /ns-api/v2/domains/{domain}/subscriptions/{id}`)
   - **Delete** — `DELETE /ns-api/v2/subscriptions/{id}` with confirmation
+    (domain-scoped roles use the `/domains/{domain}/…` route)
 - **Eastern-time display** — all timestamps are shown in US Eastern
   (`America/New_York`); the API's own timezone is configured with `api_timezone`
   (default `UTC`).
@@ -176,11 +178,16 @@ tests/                   integration suite with mocked API transport
   [Update](https://docs.ns-api.com/v44.4/reference/updatesubscription),
   [Delete](https://docs.ns-api.com/v44.4/reference/deletesubscription),
   [Token](https://docs.ns-api.com/v44.4/reference/post_tokens).
-- Creating and updating send **exactly** these fields and nothing else:
-  `model`, `post-url`, `subscription-geo-support` (always `yes`), `domain`
-  (from the token's scope) and `user`.
-- Scope filters (`domain`, `user`) are fixed; they cannot be changed via the
-  update endpoint — updates re-send the stored values unchanged.
+- Creating sends **exactly** these fields and nothing else: `model`,
+  `post-url`, `subscription-geo-support` (always `yes`), `domain` (from the
+  token's scope) and `user`.
+- Updating sends the official PUT schema only: `model`, `post-url`,
+  `subscription-geo-support` (always `yes`). Scope is not part of the body —
+  below Super User the update/delete calls go through the domain-scoped
+  routes `/ns-api/v2/domains/{domain}/subscriptions/{id}` using the token's
+  domain (`~` = the domain linked to the token), because the plain routes
+  answer `401 Invalid Scope [APP001]` for those roles. Super User keeps the
+  plain `/ns-api/v2/subscriptions/{id}` routes.
 - New subscriptions report `pending` until the first successful post, then
   `active`; repeated failures flip them to `error`.
 

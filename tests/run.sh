@@ -159,6 +159,15 @@ run update-api-reject \
 run delete-space-id \
   'Subscription deleted'
 
+# Office Manager: plain write routes 401 in the mock (as in production), so
+# these only pass if the domain-scoped /domains/{domain}/subscriptions/{id}
+# routes are used with the token's domain.
+run update-office \
+  'Subscription updated'
+
+run delete-office \
+  'Subscription deleted'
+
 run create-api-fail \
   'already exists'
 

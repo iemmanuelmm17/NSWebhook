@@ -80,16 +80,22 @@ $failAuth = $scenario === 'login-fail';
 $emptyList = $scenario === 'list-empty';
 $failCreate = $scenario === 'create-api-fail';
 $rejectPut = $scenario === 'update-api-reject';
+// Office Manager scenarios: the plain /subscriptions/{id} write routes
+// answer 401 Invalid Scope in production — the mock mimics that so the
+// tests prove the domain-scoped routes are used.
+$officeOps = in_array($scenario, ['update-office', 'delete-office'], true);
 
-// The API accepts exactly these fields on create/update — the mock rejects
-// anything else so payload regressions fail the suite.
-$specFields = ['model', 'post-url', 'subscription-geo-support', 'domain', 'user'];
-$specMismatch = static function (array $sent) use ($specFields): ?string {
-    $extra = array_values(array_diff(array_keys($sent), $specFields));
+// The API accepts exactly these fields — the mock rejects anything else so
+// payload regressions fail the suite. Create: the five-field spec (scope in
+// the body). Update: the official PUT schema (scope travels in the URL path).
+$createSpecFields = ['model', 'post-url', 'subscription-geo-support', 'domain', 'user'];
+$updateSpecFields = ['model', 'post-url', 'subscription-geo-support'];
+$specMismatch = static function (array $sent, array $fields): ?string {
+    $extra = array_values(array_diff(array_keys($sent), $fields));
     if ($extra !== []) {
         return 'unexpected fields: ' . implode(', ', $extra);
     }
-    $missing = array_values(array_diff($specFields, array_keys($sent)));
+    $missing = array_values(array_diff($fields, array_keys($sent)));
     if ($missing !== []) {
         return 'missing fields: ' . implode(', ', $missing);
     }
@@ -100,7 +106,7 @@ $specMismatch = static function (array $sent) use ($specFields): ?string {
     return null;
 };
 
-HttpClient::$testTransport = static function (string $method, string $url, ?string $body, array $headers) use ($failAuth, $emptyList, $failCreate, $rejectPut, $specMismatch, $fakeSubscription, $fakeSubscriptionTwo): array {
+HttpClient::$testTransport = static function (string $method, string $url, ?string $body, array $headers) use ($failAuth, $emptyList, $failCreate, $rejectPut, $officeOps, $specMismatch, $createSpecFields, $updateSpecFields, $fakeSubscription, $fakeSubscriptionTwo): array {
     $json = static fn (array $data, int $status = 200): array => [
         'status' => $status,
         'body'   => (string) json_encode($data),
@@ -134,11 +140,42 @@ HttpClient::$testTransport = static function (string $method, string $url, ?stri
         ]);
     }
 
+    // --- Domain-scoped subscriptions (/domains/{domain}/subscriptions/{id}) --
+    if (preg_match('#/ns-api/v2/domains/([^/]+)/subscriptions/([^/]+)$#', $url, $dm) === 1) {
+        $domain = rawurldecode($dm[1]);
+        $id = rawurldecode($dm[2]);
+        if ($id !== trim($id)) {
+            return $json(['code' => 404, 'message' => 'Subscription id contains whitespace'], 404);
+        }
+        if ($domain !== '1180.DynaCloud') {
+            return $json(['code' => 404, 'message' => 'Wrong domain in route: ' . $domain], 404);
+        }
+        $known = $id === $fakeSubscription['id'] || $id === $fakeSubscriptionTwo['id'];
+        if (!$known) {
+            return $json(['code' => 404, 'message' => 'Subscription not found'], 404);
+        }
+
+        if ($method === 'PUT') {
+            $sent = json_decode((string) $body, true) ?: [];
+            $mismatch = $specMismatch($sent, $updateSpecFields);
+            if ($mismatch !== null) {
+                return $json(['code' => 400, 'message' => 'Payload mismatch — ' . $mismatch], 400);
+            }
+
+            return $json(['code' => 202, 'message' => 'Subscription updated'], 202);
+        }
+        if ($method === 'DELETE') {
+            return $json(['code' => 202, 'message' => 'Subscription deleted'], 202);
+        }
+
+        return $json(['code' => 405, 'message' => 'Method not allowed'], 405);
+    }
+
     // --- Subscriptions ----------------------------------------------------
     if (preg_match('#/ns-api/v2/subscriptions$#', $url) === 1) {
         if ($method === 'POST') {
             $sent = json_decode((string) $body, true) ?: [];
-            $mismatch = $specMismatch($sent);
+            $mismatch = $specMismatch($sent, $createSpecFields);
             if ($mismatch !== null) {
                 return $json(['code' => 400, 'message' => 'Payload mismatch — ' . $mismatch], 400);
             }
@@ -176,8 +213,14 @@ HttpClient::$testTransport = static function (string $method, string $url, ?stri
         return $json($record + ['id' => $id]);
     }
     if ($method === 'PUT') {
+        if ($officeOps) {
+            // Production behaviour: below Super User the plain write routes
+            // refuse with 401 Invalid Scope — only the domain route works.
+            return $json(['code' => 401, 'message' => 'Invalid Scope [APP001]'], 401);
+        }
+
         $sent = json_decode((string) $body, true) ?: [];
-        $mismatch = $specMismatch($sent);
+        $mismatch = $specMismatch($sent, $updateSpecFields);
         if ($mismatch !== null) {
             return $json(['code' => 400, 'message' => 'Payload mismatch — ' . $mismatch], 400);
         }
@@ -193,6 +236,10 @@ HttpClient::$testTransport = static function (string $method, string $url, ?stri
         return $json(['code' => 202, 'message' => 'Subscription updated'], 202);
     }
     if ($method === 'DELETE') {
+        if ($officeOps) {
+            return $json(['code' => 401, 'message' => 'Invalid Scope [APP001]'], 401);
+        }
+
         return $json(['code' => 202, 'message' => 'Subscription deleted'], 202);
     }
 
@@ -210,6 +257,7 @@ $authedScenarios = [
     'create-valid', 'create-invalid', 'update-ok', 'delete-ok',
     'csrf-fail', 'expired-token', 'logout', 'docs', 'logs', 'logs-office',
     'create-api-fail', 'update-api-reject', 'delete-space-id',
+    'update-office', 'delete-office',
 ];
 if (in_array($scenario, $authedScenarios, true)) {
     $_SESSION['_ns_auth'] = [
@@ -351,6 +399,29 @@ switch ($scenario) {
         // The id arrives with a trailing %20 (as seen against the real API);
         // it must be trimmed before the DELETE URL is built.
         $_SERVER['REQUEST_URI'] = '/subscriptions/abc123def456%20/delete';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['csrf' => $csrf];
+        break;
+
+    case 'update-office':
+        // Office Manager must PUT via /domains/{token-domain}/subscriptions/{id}
+        // — the plain route answers 401 Invalid Scope in the mock (as in prod).
+        $_SESSION['_ns_auth']['user']['scope'] = 'Office Manager';
+        $_SESSION['_ns_auth']['user']['domain'] = '1180.DynaCloud';
+        $_SERVER['REQUEST_URI'] = '/subscriptions/abc123def456/edit';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = [
+            'csrf'     => $csrf,
+            'model'    => 'call',
+            'post-url' => 'https://webhook.example.com/event-office',
+        ];
+        break;
+
+    case 'delete-office':
+        // Same for DELETE: domain-scoped route with the token's domain.
+        $_SESSION['_ns_auth']['user']['scope'] = 'Office Manager';
+        $_SESSION['_ns_auth']['user']['domain'] = '1180.DynaCloud';
+        $_SERVER['REQUEST_URI'] = '/subscriptions/abc123def456/delete';
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST = ['csrf' => $csrf];
         break;

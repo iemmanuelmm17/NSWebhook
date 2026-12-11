@@ -200,20 +200,12 @@ final class SubscriptionController
         $old = $this->oldInput();
         [$errors, $payload] = $this->validate($old);
 
-        // Exactly the fields the API accepts on update — nothing else:
-        // model + post-url from the form; scope re-sent unchanged (the
-        // token's domain for Office Manager, the stored record for Super
-        // User — scope filters cannot be changed via the API); geo always
-        // forced to yes.
+        // Exactly the fields the official PUT schema accepts — nothing else:
+        // model, post-url and geo (always forced to yes). Scope travels in
+        // the URL path instead: domain-scoped accounts (e.g. Office Manager)
+        // use /domains/{domain}/subscriptions/{id} with their token's domain.
         $payload['subscription-geo-support'] = 'yes';
-
-        $domain = $this->isSuperUser()
-            ? trim((string) ($current['domain'] ?? ''))
-            : trim((string) (Auth::sessionUser()['domain'] ?? ''));
-        $payload['domain'] = $domain !== '' ? $domain : '*';
-
-        $user = trim((string) ($current['user'] ?? ''));
-        $payload['user'] = $user !== '' ? $user : '*';
+        $domainScope = $this->domainRouteScope();
 
         if ($errors !== []) {
             $this->renderForm('edit', $current, $old, $errors, null, $current);
@@ -221,8 +213,8 @@ final class SubscriptionController
         }
 
         try {
-            $response = $this->api(function (string $token) use ($id, $payload): array {
-                return $this->apiClient->updateSubscription($token, $id, $payload);
+            $response = $this->api(function (string $token) use ($id, $payload, $domainScope): array {
+                return $this->apiClient->updateSubscription($token, $id, $payload, $domainScope);
             });
         } catch (ApiException $e) {
             ActivityLog::log('error', sprintf(
@@ -262,9 +254,11 @@ final class SubscriptionController
         $this->requireLogin();
         Session::requireCsrf();
 
+        $domainScope = $this->domainRouteScope();
+
         try {
-            $this->api(function (string $token) use ($id): void {
-                $this->apiClient->deleteSubscription($token, $id);
+            $this->api(function (string $token) use ($id, $domainScope): void {
+                $this->apiClient->deleteSubscription($token, $id, $domainScope);
             });
         } catch (ApiException $e) {
             ActivityLog::log('error', sprintf(
@@ -392,6 +386,24 @@ final class SubscriptionController
     private function isSuperUser(): bool
     {
         return $this->tokenScope() === self::SUPER_USER_SCOPE;
+    }
+
+    /**
+     * Domain path segment for the domain-scoped update/delete routes
+     * (/domains/{domain}/subscriptions/{id}). Below Super User the plain
+     * routes answer 401 Invalid Scope [APP001], so those scopes must address
+     * the subscription inside their own domain. "~" means "the domain linked
+     * to this token" and is the API's own default.
+     */
+    private function domainRouteScope(): ?string
+    {
+        if ($this->isSuperUser()) {
+            return null; // Super User keeps the plain routes.
+        }
+
+        $domain = trim((string) (Auth::sessionUser()['domain'] ?? ''));
+
+        return $domain !== '' ? $domain : '~';
     }
 
     /**
