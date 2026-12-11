@@ -478,6 +478,7 @@ select.input { appearance: auto; }
 
 .table {
   width: 100%;
+  min-width: 680px;
   border-collapse: collapse;
   font-size: 0.9rem;
 }
@@ -512,20 +513,21 @@ select.input { appearance: auto; }
 .table th[data-sort-dir="desc"]::after { content: "\25BC"; opacity: 1; color: var(--accent); }
 .table th[data-sort-dir] { color: var(--text); }
 .table td {
-  padding: 0.7rem 0.9rem;
+  padding: 0.65rem 0.7rem;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
+.table th { padding-left: 0.7rem; padding-right: 0.9rem; }
 .table tbody tr:last-child td { border-bottom: none; }
 .table tbody tr:hover { background: var(--surface-2); }
 
 .table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .table th.num { text-align: right; }
 
-.url-cell { max-width: 320px; }
+.url-cell { max-width: 240px; }
 .url-cell a {
   display: inline-block;
-  max-width: 300px;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -545,8 +547,28 @@ select.input { appearance: auto; }
 }
 .counter-err { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 35%, transparent); color: var(--danger); }
 
-.row-actions { display: flex; gap: 0.15rem; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
-.actions-col { text-align: right; }
+/* Actions column stays visible: sticky to the right edge of the scroll
+   container so View/Edit/Delete are never hidden by horizontal overflow. */
+.row-actions {
+  white-space: nowrap;
+  text-align: right;
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+  box-shadow: -10px 0 10px -10px rgb(0 0 0 / 35%);
+}
+.row-actions .btn,
+.row-actions .inline-form { margin-left: 0.15rem; }
+.row-actions .inline-form { display: inline-block; }
+.table tbody tr:hover .row-actions { background: var(--surface-2); }
+.actions-col {
+  text-align: right;
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: var(--surface-2);
+  box-shadow: -10px 0 10px -10px rgb(0 0 0 / 35%);
+}
 
 /* --------------------------------------------------------------------------
    Badges
@@ -628,7 +650,30 @@ select.input { appearance: auto; }
 .t-datetime { color: var(--success); }
 .t-null { color: var(--muted); }
 
-.doc-card { margin-bottom: 1rem; }
+.doc-card { margin-bottom: 1rem; padding: 0; }
+details.doc-card > summary.doc-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.95rem 1.2rem;
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--radius);
+}
+details.doc-card > summary.doc-head::-webkit-details-marker { display: none; }
+details.doc-card > summary.doc-head::marker { content: ""; }
+summary.doc-head:hover .doc-title { color: var(--accent); }
+summary.doc-head .chev {
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  transition: transform 0.15s ease;
+  flex: none;
+}
+details[open] > summary.doc-head .chev { transform: rotate(90deg); color: var(--accent); }
+summary.doc-head .badge { margin-left: auto; }
 .doc-head {
   display: flex;
   align-items: center;
@@ -638,6 +683,8 @@ select.input { appearance: auto; }
   margin-bottom: 0.35rem;
 }
 .doc-title { margin: 0; font-size: 1.05rem; }
+details.doc-card > .doc-desc { margin: 0 1.2rem 0.9rem; }
+details.doc-card > .json-block { margin: 0 1.2rem 1.2rem; }
 .doc-desc { margin: 0 0 0.9rem; font-size: 0.9rem; }
 .badge-doc { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
 

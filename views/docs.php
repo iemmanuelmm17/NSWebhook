@@ -118,22 +118,26 @@ $renderNode = static function (array $node, array $fields, int $depth) use (&$re
       $description = (string) ($model['description'] ?? '');
       $fields = is_array($model['fields'] ?? null) ? $model['fields'] : [];
       $payload = is_array($model['payload'] ?? null) ? $model['payload'] : [];
+      $isList = array_is_list($payload);
+      $open = $isList ? '[' : '{';
+      $close = $isList ? ']' : '}';
       $lines = $payload !== []
-          ? array_merge(['<div class="json-line"><span class="jp">{</span></div>'],
+          ? array_merge(['<div class="json-line"><span class="jp">' . $open . '</span></div>'],
               $renderNode($payload, $fields, 1),
-              ['<div class="json-line"><span class="jp">}</span></div>'])
+              ['<div class="json-line"><span class="jp">' . $close . '</span></div>'])
           : [];
     ?>
-    <section class="card doc-card">
-      <div class="doc-head">
+    <details class="card doc-card" open>
+      <summary class="doc-head" title="Click to collapse or expand">
+        <span class="chev" aria-hidden="true">&#9656;</span>
         <h2 class="doc-title"><code class="mono"><?= e($key) ?></code> — <?= e($title) ?></h2>
         <span class="badge badge-doc">model: <?= e($key) ?></span>
-      </div>
+      </summary>
       <p class="muted doc-desc"><?= e($description) ?></p>
       <div class="json-block">
         <div class="json"><?php foreach ($lines as $line) { echo $line, "\n"; } ?></div>
       </div>
-    </section>
+    </details>
   <?php endforeach; ?>
 <?php elseif ($loadError === null): ?>
   <div class="card empty">

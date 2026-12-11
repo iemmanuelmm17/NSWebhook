@@ -118,6 +118,11 @@ run create-form-office \
 run docs \
   'Message payload' \
   'Messagesession payload' \
+  'Call payload' \
+  'CDR payload' \
+  'Presence payload' \
+  'Subscriber payload' \
+  '<details' \
   'data-tip' \
   'docs/payloads.json' \
   'type-chip'
