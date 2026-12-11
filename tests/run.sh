@@ -113,7 +113,7 @@ run create-form \
 
 run create-form-super \
   'name="domain"' \
-  'name="reseller"' \
+  '!name="reseller"' \
   '!name="user-scope"'
 
 run create-form-office \

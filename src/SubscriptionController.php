@@ -113,26 +113,24 @@ final class SubscriptionController
         $old = $this->oldInput();
         [$errors, $payload] = $this->validate($old);
 
-        // Scope fields come from the signed-in token, never from the form.
+        // The API accepts exactly these fields on create — nothing else:
+        // model, post-url, subscription-geo-support, domain, user.
+        // Scope comes from the signed-in token, never from the form.
         $user = trim((string) ($old['user'] ?? ''));
         $payload['user'] = $user === '' ? '*' : $user;
-        $payload['user-scope'] = $this->tokenScope();
-        $payload['subscription-geo-support'] = 'yes';
+        $payload['subscription-geo-support'] = 'yes'; // always forced
 
         if ($this->isSuperUser()) {
-            // Super User picks the domain explicitly; reseller defaults to *.
+            // Super User picks the domain explicitly.
             $domain = trim((string) ($old['domain'] ?? ''));
             if ($domain === '') {
                 $errors['domain'] = 'Domain is required for Super User accounts.';
             }
             $payload['domain'] = $domain;
-            $reseller = trim((string) ($old['reseller'] ?? ''));
-            $payload['reseller'] = $reseller === '' ? '*' : $reseller;
         } else {
             // Everyone else is pinned to the domain on their token.
             $tokenDomain = trim((string) (Auth::sessionUser()['domain'] ?? ''));
             $payload['domain'] = $tokenDomain === '' ? '*' : $tokenDomain;
-            $payload['reseller'] = '*';
         }
 
         if ($errors !== []) {
@@ -202,13 +200,20 @@ final class SubscriptionController
         $old = $this->oldInput();
         [$errors, $payload] = $this->validate($old);
 
-        // Optional counter resets (the API only accepts 0).
-        if (!empty($old['reset_errors'])) {
-            $payload['error-count'] = 0;
-        }
-        if (!empty($old['reset_posts'])) {
-            $payload['posts-count'] = 0;
-        }
+        // Exactly the fields the API accepts on update — nothing else:
+        // model + post-url from the form; scope re-sent unchanged (the
+        // token's domain for Office Manager, the stored record for Super
+        // User — scope filters cannot be changed via the API); geo always
+        // forced to yes.
+        $payload['subscription-geo-support'] = 'yes';
+
+        $domain = $this->isSuperUser()
+            ? trim((string) ($current['domain'] ?? ''))
+            : trim((string) (Auth::sessionUser()['domain'] ?? ''));
+        $payload['domain'] = $domain !== '' ? $domain : '*';
+
+        $user = trim((string) ($current['user'] ?? ''));
+        $payload['user'] = $user !== '' ? $user : '*';
 
         if ($errors !== []) {
             $this->renderForm('edit', $current, $old, $errors, null, $current);

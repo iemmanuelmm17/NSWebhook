@@ -11,11 +11,12 @@ delete** webhook subscriptions from a dark-mode-friendly dashboard.
   `client_secret` from the config file. Refresh tokens are handled transparently.
 - **Scope-driven forms** — the user-scope dropdown is gone; the scope always
   comes from the signed-in token:
-  - **Super User** → domain field shown and *required*, reseller shown (defaults `*`)
-  - **any other scope** (e.g. Office Manager) → reseller/domain hidden; domain is
-    taken from the token
-  - `user` left blank defaults to `*`; geo support is fixed to `yes`;
-    preferred-server and expires are not collected (hidden)
+  - **Super User** → domain field shown and *required*
+  - **any other scope** (e.g. Office Manager) → domain hidden; it is taken
+    from the token
+  - `user` left blank defaults to `*`; `subscription-geo-support` is always
+    forced to `yes`; reseller, user-scope, preferred-server and expires are
+    never sent
 - **Subscription management**
   - **View list** — `GET /ns-api/v2/subscriptions` with separate **Domain** and
     **User** columns, **sortable headers** (click any column), status totals that
@@ -23,8 +24,7 @@ delete** webhook subscriptions from a dark-mode-friendly dashboard.
     (exports exactly the rows currently shown)
   - **View one** — `GET /ns-api/v2/subscriptions/{id}`
   - **Add** — `POST /ns-api/v2/subscriptions`
-  - **Update** — `PUT /ns-api/v2/subscriptions/{id}` (incl. resetting
-    `error-count` / `posts-count` to `0`)
+  - **Update** — `PUT /ns-api/v2/subscriptions/{id}`
   - **Delete** — `DELETE /ns-api/v2/subscriptions/{id}` with confirmation
 - **Eastern-time display** — all timestamps are shown in US Eastern
   (`America/New_York`); the API's own timezone is configured with `api_timezone`
@@ -176,11 +176,11 @@ tests/                   integration suite with mocked API transport
   [Update](https://docs.ns-api.com/v44.4/reference/updatesubscription),
   [Delete](https://docs.ns-api.com/v44.4/reference/deletesubscription),
   [Token](https://docs.ns-api.com/v44.4/reference/post_tokens).
-- Scope filters (`user-scope`, `reseller`, `domain`, `user`) are set at
-  creation time; the `user-scope` sent to the API always mirrors the token.
-- The edit form only sends the fields the `PUT` endpoint documents as safely
-  editable here (`model`, `post-url`, optional counter resets).
-- Counter resets are only accepted with the value `0` (handled by the checkboxes).
+- Creating and updating send **exactly** these fields and nothing else:
+  `model`, `post-url`, `subscription-geo-support` (always `yes`), `domain`
+  (from the token's scope) and `user`.
+- Scope filters (`domain`, `user`) are fixed; they cannot be changed via the
+  update endpoint — updates re-send the stored values unchanged.
 - New subscriptions report `pending` until the first successful post, then
   `active`; repeated failures flip them to `error`.
 

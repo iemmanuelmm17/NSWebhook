@@ -2,11 +2,12 @@
 /**
  * Create / edit subscription form.
  *
- * Field visibility follows the signed-in token's scope:
- *  - Super User      → picks domain (required) and reseller
- *  - any other scope → reseller/domain hidden, domain taken from the token
- *  - user blank → "*", geo support fixed to "yes"; expiry and preferred
- *    server are not collected (hidden from the form entirely).
+ * The form collects only what the create/update API accepts:
+ * model, post-url, user — plus a domain field for Super User accounts.
+ *  - Super User      → picks domain (required)
+ *  - any other scope → domain hidden, taken from the token's scope
+ *  - user blank → "*", subscription-geo-support is always forced to "yes";
+ *    reseller, user-scope, expiry and preferred server are never sent.
  *
  * @var 'create'|'edit'          $mode
  * @var array<string, mixed>     $data      Record (edit) or []
@@ -99,17 +100,6 @@ $action = $isEdit && isset($current['id'])
         </dl>
         <p class="muted small">Filters are defined when a subscription is created and cannot be changed afterwards via the API.</p>
 
-        <h2 class="card-title separated">Post counters</h2>
-        <label class="check-field">
-          <input type="checkbox" name="reset_errors" value="1">
-          <span>Reset error count to 0</span>
-        </label>
-        <label class="check-field">
-          <input type="checkbox" name="reset_posts" value="1">
-          <span>Reset posts count to 0</span>
-        </label>
-        <p class="muted small">Only <code>0</code> is accepted when resetting counters.</p>
-
       <?php elseif ($isSuper): ?>
         <h2 class="card-title">Scope filters</h2>
         <p class="muted small">Signed in as <strong>Super User</strong> — you choose which domain events are delivered for.</p>
@@ -120,12 +110,6 @@ $action = $isEdit && isset($current['id'])
                  placeholder="e.g. acme.example.com" required
                  value="<?= e($fill('domain')) ?>">
           <?php if (isset($errors['domain'])): ?><span class="field-error"><?= e($errors['domain']) ?></span><?php endif; ?>
-        </label>
-
-        <label class="field">
-          <span class="field-label">Reseller</span>
-          <input type="text" name="reseller" class="mono" placeholder="* (all resellers)"
-                 value="<?= e($fill('reseller', '*')) ?>">
         </label>
 
         <label class="field">
@@ -141,7 +125,7 @@ $action = $isEdit && isset($current['id'])
           <div><dt>Account scope</dt><dd><?= e($tokenScope !== '' ? $tokenScope : '—') ?></dd></div>
           <div><dt>Domain</dt><dd class="mono"><?= e($tokenDomain !== '' ? $tokenDomain : '*') ?></dd></div>
         </dl>
-        <p class="muted small">Reseller and domain come from your token and cannot be changed here.</p>
+        <p class="muted small">The domain comes from your token and cannot be changed here.</p>
 
         <label class="field">
           <span class="field-label">User</span>

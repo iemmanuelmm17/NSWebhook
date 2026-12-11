@@ -80,7 +80,26 @@ $failAuth = $scenario === 'login-fail';
 $emptyList = $scenario === 'list-empty';
 $failCreate = $scenario === 'create-api-fail';
 
-HttpClient::$testTransport = static function (string $method, string $url, ?string $body, array $headers) use ($failAuth, $emptyList, $failCreate, $fakeSubscription, $fakeSubscriptionTwo): array {
+// The API accepts exactly these fields on create/update — the mock rejects
+// anything else so payload regressions fail the suite.
+$specFields = ['model', 'post-url', 'subscription-geo-support', 'domain', 'user'];
+$specMismatch = static function (array $sent) use ($specFields): ?string {
+    $extra = array_values(array_diff(array_keys($sent), $specFields));
+    if ($extra !== []) {
+        return 'unexpected fields: ' . implode(', ', $extra);
+    }
+    $missing = array_values(array_diff($specFields, array_keys($sent)));
+    if ($missing !== []) {
+        return 'missing fields: ' . implode(', ', $missing);
+    }
+    if (($sent['subscription-geo-support'] ?? '') !== 'yes') {
+        return 'subscription-geo-support must be yes';
+    }
+
+    return null;
+};
+
+HttpClient::$testTransport = static function (string $method, string $url, ?string $body, array $headers) use ($failAuth, $emptyList, $failCreate, $specMismatch, $fakeSubscription, $fakeSubscriptionTwo): array {
     $json = static fn (array $data, int $status = 200): array => [
         'status' => $status,
         'body'   => (string) json_encode($data),
@@ -117,14 +136,18 @@ HttpClient::$testTransport = static function (string $method, string $url, ?stri
     // --- Subscriptions ----------------------------------------------------
     if (preg_match('#/ns-api/v2/subscriptions$#', $url) === 1) {
         if ($method === 'POST') {
+            $sent = json_decode((string) $body, true) ?: [];
+            $mismatch = $specMismatch($sent);
+            if ($mismatch !== null) {
+                return $json(['code' => 400, 'message' => 'Payload mismatch — ' . $mismatch], 400);
+            }
+
             if ($failCreate) {
                 return $json([
                     'code'    => 400,
                     'message' => 'A subscription for this model and URL already exists.',
                 ], 400);
             }
-
-            $sent = json_decode((string) $body, true) ?: [];
 
             return $json(['id' => 'newsub999', 'status' => 'pending'] + $sent);
         }
@@ -148,6 +171,12 @@ HttpClient::$testTransport = static function (string $method, string $url, ?stri
         return $json($record + ['id' => $id]);
     }
     if ($method === 'PUT') {
+        $sent = json_decode((string) $body, true) ?: [];
+        $mismatch = $specMismatch($sent);
+        if ($mismatch !== null) {
+            return $json(['code' => 400, 'message' => 'Payload mismatch — ' . $mismatch], 400);
+        }
+
         return $json(['code' => 202, 'message' => 'Subscription updated'], 202);
     }
     if ($method === 'DELETE') {
