@@ -201,20 +201,26 @@ final class SubscriptionController
         [$errors, $payload] = $this->validate($old);
 
         // Exactly the fields the official PUT schema accepts — nothing else:
-        // model, post-url and geo (always forced to yes). Scope travels in
-        // the URL path instead: domain-scoped accounts (e.g. Office Manager)
-        // use /domains/{domain}/subscriptions/{id} with their token's domain.
+        // model, post-url and geo (always forced to yes).
         $payload['subscription-geo-support'] = 'yes';
-        $domainScope = $this->domainRouteScope();
 
         if ($errors !== []) {
             $this->renderForm('edit', $current, $old, $errors, null, $current);
             return;
         }
 
+        // Below Super User an edit never touches the API directly: it files
+        // an approval request; a Super User reviews it and applies it with
+        // their own credentials (see ApprovalsController).
+        if (!$this->isSuperUser()) {
+            $this->fileApprovalRequest('update', $id, $current, $payload);
+            Session::flash('success', 'Your edit was submitted for approval. A Super User will review and apply it.');
+            redirect(subscription_url($id));
+        }
+
         try {
-            $response = $this->api(function (string $token) use ($id, $payload, $domainScope): array {
-                return $this->apiClient->updateSubscription($token, $id, $payload, $domainScope);
+            $response = $this->api(function (string $token) use ($id, $payload): array {
+                return $this->apiClient->updateSubscription($token, $id, $payload);
             });
         } catch (ApiException $e) {
             ActivityLog::log('error', sprintf(
@@ -254,11 +260,32 @@ final class SubscriptionController
         $this->requireLogin();
         Session::requireCsrf();
 
-        $domainScope = $this->domainRouteScope();
+        // Below Super User a delete never touches the API directly: it files
+        // an approval request and the subscription stays untouched.
+        if (!$this->isSuperUser()) {
+            try {
+                $current = $this->api(
+                    fn (string $token): array => $this->apiClient->getSubscription($token, $id),
+                );
+            } catch (ApiException | NetworkException) {
+                $current = [];
+            }
+
+            $this->fileApprovalRequest('delete', $id, $current, []);
+
+            if (Session::isAjax()) {
+                $this->jsonOut(true, 'Delete submitted for approval. A Super User will review it.', 200, [
+                    'approval' => true,
+                ]);
+            }
+
+            Session::flash('success', 'Delete submitted for approval. A Super User will review it.');
+            redirect('/');
+        }
 
         try {
-            $this->api(function (string $token) use ($id, $domainScope): void {
-                $this->apiClient->deleteSubscription($token, $id, $domainScope);
+            $this->api(function (string $token) use ($id): void {
+                $this->apiClient->deleteSubscription($token, $id);
             });
         } catch (ApiException $e) {
             ActivityLog::log('error', sprintf(
@@ -295,11 +322,12 @@ final class SubscriptionController
     }
 
     /** Emit a JSON response and stop (used by AJAX table actions). */
-    private function jsonOut(bool $ok, string $message, int $status = 200): never
+    /** @param array<string, mixed> $extra */
+    private function jsonOut(bool $ok, string $message, int $status = 200, array $extra = []): never
     {
         http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['ok' => $ok, 'message' => $message]);
+        echo json_encode(['ok' => $ok, 'message' => $message] + $extra);
         exit;
     }
 
@@ -389,21 +417,43 @@ final class SubscriptionController
     }
 
     /**
-     * Domain path segment for the domain-scoped update/delete routes
-     * (/domains/{domain}/subscriptions/{id}). Below Super User the plain
-     * routes answer 401 Invalid Scope [APP001], so those scopes must address
-     * the subscription inside their own domain. "~" means "the domain linked
-     * to this token" and is the API's own default.
+     * Record an edit/delete approval request for a Super User to action.
+     *
+     * @param  array<string, mixed> $current   Subscription snapshot (for display)
+     * @param  array<string, mixed> $requested Requested values (update only)
+     * @return array<string, mixed> The stored request
      */
-    private function domainRouteScope(): ?string
+    private function fileApprovalRequest(string $type, string $id, array $current, array $requested): array
     {
-        if ($this->isSuperUser()) {
-            return null; // Super User keeps the plain routes.
-        }
+        $user = Auth::sessionUser();
+        $requester = trim((string) ($user['username'] ?? $user['login'] ?? ''));
+        $requesterDomain = trim((string) ($user['domain'] ?? ''));
 
-        $domain = trim((string) (Auth::sessionUser()['domain'] ?? ''));
+        $request = ApprovalStore::add([
+            'type'             => $type,
+            'subscription_id'  => $id,
+            'model'            => (string) ($current['model'] ?? ''),
+            'post-url'         => (string) ($current['post-url'] ?? ''),
+            'domain'           => (string) ($current['domain'] ?? ''),
+            'user'             => (string) ($current['user'] ?? ''),
+            'requested'        => $requested,
+            'requester'        => $requester,
+            'requester_domain' => $requesterDomain,
+        ]);
 
-        return $domain !== '' ? $domain : '~';
+        ActivityLog::log('request', sprintf(
+            '%s requested for subscription %s by %s',
+            $type === 'update' ? 'Edit' : 'Delete',
+            $id,
+            $requester !== '' ? $requester : 'unknown',
+        ), [
+            'request_id' => (string) ($request['id'] ?? ''),
+            'type'       => $type,
+            'requester'  => $requester,
+            'domain'     => $requesterDomain,
+        ], $requester);
+
+        return $request;
     }
 
     /**

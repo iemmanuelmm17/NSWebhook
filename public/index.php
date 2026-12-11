@@ -34,6 +34,11 @@ $subscriptions = new SubscriptionController($auth, $api, $config);
 
 $docs = new DocsController();
 $logs = new LogsController();
+$approvals = new ApprovalsController($auth, $api, $config);
+
+$router->add('GET', '/approvals', static fn () => $approvals->index());
+$router->add('POST', '/approvals/{id}/approve', static fn (array $p) => $approvals->approve($p['id']));
+$router->add('POST', '/approvals/{id}/reject', static fn (array $p) => $approvals->reject($p['id']));
 
 $router->add('GET', '/', static fn () => $subscriptions->index());
 $router->add('GET', '/subscriptions', static fn () => $subscriptions->index());

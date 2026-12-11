@@ -173,14 +173,13 @@ final class NsApi
 
     /**
      * @param  array<string, mixed> $payload
-     * @param  string|null          $domainScope Domain path segment (see subscriptionsUrl)
      * @return array<string, mixed> The API's response body (for logging)
      */
-    public function updateSubscription(string $token, string $id, array $payload, ?string $domainScope = null): array
+    public function updateSubscription(string $token, string $id, array $payload): array
     {
         $resp = $this->http->request(
             'PUT',
-            $this->subscriptionsUrl($id, $domainScope),
+            $this->subscriptionsUrl($id),
             $payload,
             $this->auth($token),
         );
@@ -189,12 +188,11 @@ final class NsApi
         return $this->asArray($resp['json']);
     }
 
-    /** @param string|null $domainScope Domain path segment (see subscriptionsUrl) */
-    public function deleteSubscription(string $token, string $id, ?string $domainScope = null): void
+    public function deleteSubscription(string $token, string $id): void
     {
         $resp = $this->http->request(
             'DELETE',
-            $this->subscriptionsUrl($id, $domainScope),
+            $this->subscriptionsUrl($id),
             null,
             $this->auth($token),
         );
@@ -210,27 +208,15 @@ final class NsApi
         return rtrim($this->config->str('api_base_url', 'https://ns-api.com'), '/');
     }
 
-    /**
-     * @param string|null $domainScope Domain path segment for the domain-scoped
-     *                                 route (/domains/{domain}/subscriptions/{id});
-     *                                 null → the plain route. Below Super User
-     *                                 the plain route answers 401 Invalid Scope.
-     */
-    private function subscriptionsUrl(string $id = '', ?string $domainScope = null): string
+    private function subscriptionsUrl(string $id = ''): string
     {
         $id = trim($id);
-        $base = $this->base() . '/ns-api/v2/subscriptions';
-
-        if ($domainScope !== null && $id !== '') {
-            return $this->base() . '/ns-api/v2/domains/' . rawurlencode(trim($domainScope))
-                . '/subscriptions/' . rawurlencode($id);
-        }
-
+        $url = $this->base() . '/ns-api/v2/subscriptions';
         if ($id !== '') {
-            $base .= '/' . rawurlencode($id);
+            $url .= '/' . rawurlencode($id);
         }
 
-        return $base;
+        return $url;
     }
 
     /** @return list<string> */

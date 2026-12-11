@@ -12,6 +12,11 @@ DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0
 FAIL=0
 
+# Fresh approval store for every run (requests are filed and consumed
+# within a single suite execution).
+mkdir -p "$DIR/storage"
+printf '[]' > "$DIR/storage/approvals.json"
+
 run() {
   local name="$1"; shift
   local out
@@ -89,6 +94,7 @@ run list \
   'data-stat="total"' \
   'data-stat-count' \
   'href="/logs"' \
+  'href="/approvals"' \
   '!>View</a>'
 
 run list-empty \
@@ -122,7 +128,10 @@ run create-form-office \
   '!name="user-scope"' \
   'name="user"' \
   '1180.DynaCloud' \
-  'Office Manager'
+  'Office Manager' \
+  '!href="/approvals"' \
+  'approval request to Dynalink' \
+  'Do not remind me today'
 
 run docs \
   'Message payload' \
@@ -159,14 +168,36 @@ run update-api-reject \
 run delete-space-id \
   'Subscription deleted'
 
-# Office Manager: plain write routes 401 in the mock (as in production), so
-# these only pass if the domain-scoped /domains/{domain}/subscriptions/{id}
-# routes are used with the token's domain.
-run update-office \
-  'Subscription updated'
+# Approval workflow: below Super User, edit/delete must file a request
+# (never hit the API directly — the mock would flash a direct success),
+# then Super User reviews it on /approvals.
+run request-update-office \
+  'submitted for approval' \
+  '!Subscription updated'
 
-run delete-office \
-  'Subscription deleted'
+run request-delete-office \
+  'submitted for approval' \
+  '!Subscription deleted'
+
+run approvals-page \
+  'Approval requests' \
+  'abc123def456' \
+  '6001@1180.DynaCloud' \
+  '1180.DynaCloud' \
+  'Pending' \
+  'Approve' \
+  'Reject'
+
+run approvals-approve \
+  'Approved' \
+  'abc123def456'
+
+run approvals-reject \
+  'rejected'
+
+run approvals-office \
+  'only available to Super User' \
+  '!href="/approvals"'
 
 run create-api-fail \
   'already exists'
@@ -185,6 +216,9 @@ run logs \
   'Created' \
   'Updated' \
   'Deleted' \
+  'Requested' \
+  'Approved' \
+  'Rejected' \
   'Time (ET)' \
   'data-filter' \
   'href="/logs"'

@@ -165,6 +165,13 @@
           })
           .then(function (data) {
             if (data && data.ok) {
+              if (data.approval) {
+                // Filed for approval — the subscription still exists, so the
+                // row stays; a Super User will action the request.
+                showToast((data && data.message) || 'Submitted for approval.', 'success');
+                if (button) { button.disabled = false; }
+                return;
+              }
               if (row) { row.remove(); }
               bumpStat('total');
               if (status) { bumpStat(status); }
@@ -407,5 +414,44 @@
     initSorting();
     initExport();
     initAjaxDelete();
+    initApprovalNotice();
   });
+
+  function initApprovalNotice() {
+    var backdrop = document.querySelector('[data-approval-notice]');
+    if (!backdrop) { return; }
+
+    var user = backdrop.getAttribute('data-user') || '';
+    var key = 'nswebhook-approval-notice:' + user;
+    var now = new Date();
+    var stamp = now.getFullYear() + '-'
+      + String(now.getMonth() + 1).padStart(2, '0') + '-'
+      + String(now.getDate()).padStart(2, '0');
+
+    var dismissed = null;
+    try {
+      dismissed = window.localStorage.getItem(key);
+    } catch (e) { /* storage unavailable — show the notice */ }
+
+    if (dismissed !== stamp) {
+      backdrop.hidden = false;
+    }
+
+    var todayBtn = backdrop.querySelector('[data-notice-today]');
+    if (todayBtn) {
+      todayBtn.addEventListener('click', function () {
+        try {
+          window.localStorage.setItem(key, stamp);
+        } catch (e) { /* ignore */ }
+        backdrop.hidden = true;
+      });
+    }
+
+    var closeBtn = backdrop.querySelector('[data-notice-close]');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', function () {
+        backdrop.hidden = true;
+      });
+    }
+  }
 })();

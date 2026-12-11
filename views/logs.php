@@ -12,6 +12,9 @@ $labels = [
     'update'    => ['Updated', 'badge-info'],
     'delete'    => ['Deleted', 'badge-neutral'],
     'error'     => ['Error', 'badge-error'],
+    'request'   => ['Requested', 'badge-info'],
+    'approve'   => ['Approved', 'badge-active'],
+    'reject'    => ['Rejected', 'badge-neutral'],
 ];
 ?>
 <div class="page-head">

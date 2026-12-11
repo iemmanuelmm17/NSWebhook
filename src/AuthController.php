@@ -74,6 +74,12 @@ final class AuthController
 
         ActivityLog::log('login_ok', 'Signed in successfully as ' . $who, [], $username);
 
+        // Below Super User: show the approval-workflow notice after login
+        // (dismissable per day via "Do not remind me today").
+        if (trim((string) ($user['scope'] ?? '')) !== 'Super User') {
+            $_SESSION['approval_notice'] = true;
+        }
+
         Session::flash('success', 'Welcome back, ' . $who . '.');
 
         redirect('/');

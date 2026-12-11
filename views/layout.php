@@ -50,6 +50,8 @@ $isSuperUser = ($currentUser['scope'] ?? '') === 'Super User';
         <a class="nav-link" href="/docs">Docs</a>
         <?php if ($isSuperUser): ?>
           <a class="nav-link" href="/logs">Logs</a>
+          <?php $pendingApprovals = ApprovalStore::pendingCount(); ?>
+          <a class="nav-link" href="/approvals">Approvals<?php if ($pendingApprovals > 0): ?> <span class="badge badge-pending nav-count"><?= $pendingApprovals ?></span><?php endif; ?></a>
         <?php endif; ?>
       <?php endif; ?>
       <?php if ($signedIn): ?>
@@ -97,6 +99,25 @@ $isSuperUser = ($currentUser['scope'] ?? '') === 'Super User';
 <footer class="footer">
   <span><?= e($appName) ?> &middot; webhook management portal</span>
 </footer>
+
+<?php if ($signedIn && !$isSuperUser && !empty($_SESSION['approval_notice'])): ?>
+  <?php unset($_SESSION['approval_notice']); ?>
+  <div class="modal-backdrop" data-approval-notice hidden
+       data-user="<?= e((string) ($currentUser['username'] ?? $currentUser['login'] ?? '')) ?>">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="approval-notice-title">
+      <h2 id="approval-notice-title" class="modal-title">Edit &amp; delete need approval</h2>
+      <p>
+        Editing or deleting a subscription from your account sends an
+        <strong>approval request to Dynalink</strong>. A Super User reviews each
+        request and applies it with their own credentials.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" data-notice-today>Do not remind me today</button>
+        <button type="button" class="btn btn-secondary" data-notice-close>Close</button>
+      </div>
+    </div>
+  </div>
+<?php endif; ?>
 
 <script src="/assets/app.js" defer></script>
 </body>

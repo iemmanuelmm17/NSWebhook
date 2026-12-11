@@ -583,6 +583,30 @@ select.input { appearance: auto; }
 
 /* Activity log */
 .log-msg { max-width: 460px; word-break: break-word; }
+
+/* Approval-notice modal (office users, on login) */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1200;
+}
+.modal {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  max-width: 470px;
+  width: 100%;
+  padding: 1.5rem;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+}
+.modal-title { margin: 0 0 0.6rem; font-size: 1.1rem; }
+.modal-actions { display: flex; gap: 0.6rem; margin-top: 1.2rem; flex-wrap: wrap; }
+.nav-count { margin-left: 0.35rem; padding: 0.1rem 0.45rem; font-size: 0.7rem; vertical-align: middle; }
 .row-actions .inline-form { display: inline-block; }
 .table tbody tr:hover .row-actions { background: var(--surface-2); }
 .actions-col {

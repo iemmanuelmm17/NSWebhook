@@ -24,10 +24,10 @@ delete** webhook subscriptions from a dark-mode-friendly dashboard.
     (exports exactly the rows currently shown)
   - **View one** — `GET /ns-api/v2/subscriptions/{id}`
   - **Add** — `POST /ns-api/v2/subscriptions`
-  - **Update** — `PUT /ns-api/v2/subscriptions/{id}` (domain-scoped roles use
-    `PUT /ns-api/v2/domains/{domain}/subscriptions/{id}`)
+  - **Update** — `PUT /ns-api/v2/subscriptions/{id}` (Super User; below Super
+    User it files an approval request instead — see Approval workflow)
   - **Delete** — `DELETE /ns-api/v2/subscriptions/{id}` with confirmation
-    (domain-scoped roles use the `/domains/{domain}/…` route)
+    (Super User; below Super User it files an approval request instead)
 - **Eastern-time display** — all timestamps are shown in US Eastern
   (`America/New_York`); the API's own timezone is configured with `api_timezone`
   (default `UTC`).
@@ -41,10 +41,20 @@ delete** webhook subscriptions from a dark-mode-friendly dashboard.
   datetime, null, …) and meaning. There is no UI to create/edit/delete docs —
   they are managed through the file only.
 - **Activity logs** — sign-ins (success **and** failure), subscription
-  create/update/delete and errors are appended to `storage/logs/activity.jsonl`
-  (auto-rotated, git-ignored). A **Logs** page in the nav shows them newest
-  first with type badges, search and sorting — **visible and accessible only
-  to Super User accounts** (other scopes get a 403 and no nav link).
+  create/update/delete, approval requests/decisions and errors are appended to
+  `storage/logs/activity.jsonl` (auto-rotated, git-ignored). A **Logs** page in
+  the nav shows them newest first with type badges, search and sorting —
+  **visible and accessible only to Super User accounts** (other scopes get a
+  403 and no nav link).
+- **Approval workflow** — below Super User, edit and delete never call the
+  API directly: they file an approval request (`storage/approvals.json`)
+  recording the subscription id, the requested change, and the requesting
+  **extension and domain** (e.g. `6001@1180.DynaCloud`). Super Users review
+  them on the **Approvals** page (nav shows the pending count): **Approve**
+  applies the change with their own Super User credentials, **Reject**
+  declines it — every step lands in the activity log. On login, non–Super
+  User accounts see a notice explaining the workflow with a
+  **“Do not remind me today”** option (stored per user, per day).
 - **Dark mode** — toggle in the header, persisted in `localStorage`,
   defaults to the OS `prefers-color-scheme`.
 - Session-hardened cookies (`HttpOnly`, `SameSite=Lax`), CSRF tokens on every
@@ -154,6 +164,9 @@ All PHP files can additionally be syntax-checked with `php -l`.
 | POST   | `/subscriptions/{id}/delete` | Delete                |
 | GET    | `/docs`                      | Payload reference     |
 | GET    | `/logs`                      | Activity log (Super User only) |
+| GET    | `/approvals`                 | Approval requests (Super User only) |
+| POST   | `/approvals/{id}/approve`    | Apply an approved request |
+| POST   | `/approvals/{id}/reject`     | Reject a request |
 
 ## Project layout
 
@@ -161,6 +174,7 @@ All PHP files can additionally be syntax-checked with `php -l`.
 config/config.php        client id/secret, API base URL, timezone, app name
 docs/payloads.json       redacted per-model payload examples + field tooltips
 storage/logs/            activity log (jsonl, git-ignored, auto-rotated)
+storage/approvals.json   pending/resolved approval requests (git-ignored)
 public/index.php         front controller + router
 public/.htaccess         Apache rewrite → index.php
 .htaccess                Apache rewrite → public/ (root-docroot setups)
@@ -182,12 +196,12 @@ tests/                   integration suite with mocked API transport
   `post-url`, `subscription-geo-support` (always `yes`), `domain` (from the
   token's scope) and `user`.
 - Updating sends the official PUT schema only: `model`, `post-url`,
-  `subscription-geo-support` (always `yes`). Scope is not part of the body —
-  below Super User the update/delete calls go through the domain-scoped
-  routes `/ns-api/v2/domains/{domain}/subscriptions/{id}` using the token's
-  domain (`~` = the domain linked to the token), because the plain routes
-  answer `401 Invalid Scope [APP001]` for those roles. Super User keeps the
-  plain `/ns-api/v2/subscriptions/{id}` routes.
+  `subscription-geo-support` (always `yes`). Scope is not part of the body.
+  Super User applies updates/deletes directly on
+  `/ns-api/v2/subscriptions/{id}`; below Super User the plain write routes
+  answer `401 Invalid Scope [APP001]` (and the `/domains/{domain}/…`
+  alternatives answer `No Route Found` on current builds), so those scopes
+  go through the approval workflow instead.
 - New subscriptions report `pending` until the first successful post, then
   `active`; repeated failures flip them to `error`.
 
