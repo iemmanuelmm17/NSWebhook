@@ -14,6 +14,7 @@ $displayName = trim(($currentUser['display_name'] ?? '') !== ''
 if ($displayName === '') {
     $displayName = 'Signed in';
 }
+$isSuperUser = ($currentUser['scope'] ?? '') === 'Super User';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -47,6 +48,9 @@ if ($displayName === '') {
         <a class="nav-link" href="/">Subscriptions</a>
         <a class="nav-link" href="/subscriptions/create">New</a>
         <a class="nav-link" href="/docs">Docs</a>
+        <?php if ($isSuperUser): ?>
+          <a class="nav-link" href="/logs">Logs</a>
+        <?php endif; ?>
       <?php endif; ?>
       <?php if ($signedIn): ?>
         <span class="user-chip" title="<?= e($currentUser['username'] ?? ($currentUser['login'] ?? '')) ?>">

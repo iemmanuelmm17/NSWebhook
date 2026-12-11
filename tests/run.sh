@@ -88,6 +88,7 @@ run list \
   'data-ajax-delete' \
   'data-stat="total"' \
   'data-stat-count' \
+  'href="/logs"' \
   '!>View</a>'
 
 run list-empty \
@@ -150,6 +151,23 @@ run update-ok \
 
 run delete-ok \
   'Subscription deleted'
+
+# Requires the earlier scenarios to have written their events to the log.
+run logs \
+  'Activity log' \
+  'Login success' \
+  'Login failed' \
+  'Created' \
+  'Updated' \
+  'Deleted' \
+  'Time (ET)' \
+  'data-filter' \
+  'href="/logs"'
+
+run logs-office \
+  'only available to Super User' \
+  '"http": 403' \
+  '!href="/logs"'
 
 # --- Session security --------------------------------------------------------
 run csrf-fail \

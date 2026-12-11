@@ -580,6 +580,9 @@ select.input { appearance: auto; }
 }
 .row-actions .btn,
 .row-actions .inline-form { margin-left: 0.15rem; }
+
+/* Activity log */
+.log-msg { max-width: 460px; word-break: break-word; }
 .row-actions .inline-form { display: inline-block; }
 .table tbody tr:hover .row-actions { background: var(--surface-2); }
 .actions-col {
@@ -608,6 +611,8 @@ select.input { appearance: auto; }
 .badge-active { background: var(--success-soft); color: var(--success); border-color: color-mix(in srgb, var(--success) 35%, transparent); }
 .badge-pending { background: var(--warning-soft); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 35%, transparent); }
 .badge-error { background: var(--danger-soft); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+.badge-info { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.badge-neutral { background: var(--surface-3); color: var(--text-soft); border-color: var(--border); }
 
 /* --------------------------------------------------------------------------
    Details (show page)

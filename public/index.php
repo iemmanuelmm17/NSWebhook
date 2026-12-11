@@ -33,10 +33,12 @@ $router->add('POST', '/logout', static fn () => $authController->logout());
 $subscriptions = new SubscriptionController($auth, $api, $config);
 
 $docs = new DocsController();
+$logs = new LogsController();
 
 $router->add('GET', '/', static fn () => $subscriptions->index());
 $router->add('GET', '/subscriptions', static fn () => $subscriptions->index());
 $router->add('GET', '/docs', static fn () => $docs->index());
+$router->add('GET', '/logs', static fn () => $logs->index());
 
 // Static segments must be registered before '/subscriptions/{id}'.
 $router->add('GET', '/subscriptions/create', static fn () => $subscriptions->createForm());
@@ -54,10 +56,13 @@ try {
     );
 } catch (ApiException $e) {
     if ($e->getStatus() === 401) {
+        ActivityLog::log('error', 'Session rejected by the API: ' . $e->getMessage(), ['status' => 401]);
         $auth->logout();
         Session::flash('error', $e->getMessage());
         redirect('/login');
     }
+
+    ActivityLog::log('error', 'API request failed: ' . $e->getMessage(), ['status' => $e->getStatus()]);
 
     // Friendly message only — HTTP codes stay in the server log.
     $status = $e->getStatus();
@@ -70,6 +75,7 @@ try {
         ['title' => 'Error'],
     );
 } catch (NetworkException $e) {
+    ActivityLog::log('error', 'Could not reach the API: ' . $e->getMessage());
     http_response_code(503);
     echo layout(
         view('error', [
@@ -85,6 +91,9 @@ try {
         $e->getFile(),
         $e->getLine(),
     ));
+    ActivityLog::log('error', 'Unhandled error: ' . $e->getMessage(), [
+        'at' => $e->getFile() . ':' . $e->getLine(),
+    ]);
     http_response_code(500);
     echo layout(
         view('error', [

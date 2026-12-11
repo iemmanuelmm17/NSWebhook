@@ -145,6 +145,10 @@ final class SubscriptionController
                 fn (string $token): array => $this->apiClient->createSubscription($token, $payload),
             );
         } catch (ApiException $e) {
+            ActivityLog::log('error', 'Creating subscription failed: ' . $e->getMessage(), [
+                'model'    => (string) ($payload['model'] ?? ''),
+                'post-url' => (string) ($payload['post-url'] ?? ''),
+            ]);
             $this->renderForm('create', $old, $old, [], $e->getMessage());
             return;
         }
@@ -152,6 +156,16 @@ final class SubscriptionController
         Session::flash('success', 'Subscription created.');
 
         $id = isset($created['id']) ? (string) $created['id'] : '';
+        ActivityLog::log('create', sprintf(
+            'Created subscription%s (model: %s)',
+            $id !== '' ? ' ' . $id : '',
+            (string) ($payload['model'] ?? ''),
+        ), [
+            'id'       => $id,
+            'model'    => (string) ($payload['model'] ?? ''),
+            'post-url' => (string) ($payload['post-url'] ?? ''),
+        ]);
+
         redirect($id !== '' ? subscription_url($id) : '/');
     }
 
@@ -200,9 +214,18 @@ final class SubscriptionController
                 $this->apiClient->updateSubscription($token, $id, $payload);
             });
         } catch (ApiException $e) {
+            ActivityLog::log('error', 'Updating subscription ' . $id . ' failed: ' . $e->getMessage(), [
+                'id' => $id,
+            ]);
             $this->renderForm('edit', $current, $old, [], $e->getMessage(), $current);
             return;
         }
+
+        ActivityLog::log('update', 'Updated subscription ' . $id, [
+            'id'       => $id,
+            'model'    => (string) ($payload['model'] ?? ''),
+            'post-url' => (string) ($payload['post-url'] ?? ''),
+        ]);
 
         Session::flash('success', 'Subscription updated.');
         redirect(subscription_url($id));
@@ -222,16 +245,20 @@ final class SubscriptionController
                 $this->apiClient->deleteSubscription($token, $id);
             });
         } catch (ApiException $e) {
+            ActivityLog::log('error', 'Deleting subscription ' . $id . ' failed: ' . $e->getMessage(), ['id' => $id]);
             if (Session::isAjax()) {
                 $this->jsonOut(false, $e->getMessage(), 400);
             }
             throw $e;
         } catch (NetworkException $e) {
+            ActivityLog::log('error', 'Deleting subscription ' . $id . ' failed: ' . $e->getMessage(), ['id' => $id]);
             if (Session::isAjax()) {
                 $this->jsonOut(false, $e->getMessage(), 503);
             }
             throw $e;
         }
+
+        ActivityLog::log('delete', 'Deleted subscription ' . $id, ['id' => $id]);
 
         // AJAX (in-table delete): JSON so the row can be removed without a reload.
         if (Session::isAjax()) {

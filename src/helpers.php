@@ -50,9 +50,11 @@ function subscription_url(string $id, string $suffix = ''): string
 
 /**
  * Format an API timestamp for display in US Eastern time.
- * The API's own timezone is configured via 'api_timezone' (default UTC).
+ *
+ * @param string|null $sourceTz Timezone the value is written in; defaults
+ *                              to the configured 'api_timezone' (UTC).
  */
-function et_time(mixed $value): string
+function et_time(mixed $value, ?string $sourceTz = null): string
 {
     $raw = trim((string) $value);
     if ($raw === '' || str_starts_with($raw, '0000-00-00')) {
@@ -60,8 +62,8 @@ function et_time(mixed $value): string
     }
 
     try {
-        $sourceTz = new DateTimeZone(App::$config->str('api_timezone', 'UTC'));
-        $date = new DateTime($raw, $sourceTz);
+        $timezone = new DateTimeZone($sourceTz ?? App::$config->str('api_timezone', 'UTC'));
+        $date = new DateTime($raw, $timezone);
     } catch (Throwable) {
         return $raw;
     }

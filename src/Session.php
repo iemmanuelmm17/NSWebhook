@@ -35,6 +35,12 @@ final class Session
             return;
         }
 
+        ActivityLog::log('error', sprintf(
+            'CSRF validation failed for %s %s',
+            (string) ($_SERVER['REQUEST_METHOD'] ?? '?'),
+            (string) ($_SERVER['REQUEST_URI'] ?? '?'),
+        ));
+
         if (self::isAjax()) {
             http_response_code(403);
             header('Content-Type: application/json; charset=utf-8');

@@ -158,7 +158,7 @@ $csrf = Session::csrf();
 $authedScenarios = [
     'list', 'list-empty', 'show', 'create-form', 'create-form-office', 'create-form-super',
     'create-valid', 'create-invalid', 'update-ok', 'delete-ok',
-    'csrf-fail', 'expired-token', 'logout', 'docs',
+    'csrf-fail', 'expired-token', 'logout', 'docs', 'logs', 'logs-office',
 ];
 if (in_array($scenario, $authedScenarios, true)) {
     $_SESSION['_ns_auth'] = [
@@ -214,6 +214,17 @@ switch ($scenario) {
 
     case 'docs':
         $_SERVER['REQUEST_URI'] = '/docs';
+        break;
+
+    case 'logs':
+        $_SERVER['REQUEST_URI'] = '/logs';
+        break;
+
+    case 'logs-office':
+        // Non-super scopes must get a 403 and no Logs nav link.
+        $_SESSION['_ns_auth']['user']['scope'] = 'Office Manager';
+        $_SESSION['_ns_auth']['user']['domain'] = '1180.DynaCloud';
+        $_SERVER['REQUEST_URI'] = '/logs';
         break;
 
     case 'create-valid':

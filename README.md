@@ -38,6 +38,11 @@ delete** webhook subscriptions from a dark-mode-friendly dashboard.
   hover **tooltip** on every field explaining its type (string, int, float,
   datetime, null, …) and meaning. There is no UI to create/edit/delete docs —
   they are managed through the file only.
+- **Activity logs** — sign-ins (success **and** failure), subscription
+  create/update/delete and errors are appended to `storage/logs/activity.jsonl`
+  (auto-rotated, git-ignored). A **Logs** page in the nav shows them newest
+  first with type badges, search and sorting — **visible and accessible only
+  to Super User accounts** (other scopes get a 403 and no nav link).
 - **Dark mode** — toggle in the header, persisted in `localStorage`,
   defaults to the OS `prefers-color-scheme`.
 - Session-hardened cookies (`HttpOnly`, `SameSite=Lax`), CSRF tokens on every
@@ -146,12 +151,14 @@ All PHP files can additionally be syntax-checked with `php -l`.
 | POST   | `/subscriptions/{id}/edit`   | Update                |
 | POST   | `/subscriptions/{id}/delete` | Delete                |
 | GET    | `/docs`                      | Payload reference     |
+| GET    | `/logs`                      | Activity log (Super User only) |
 
 ## Project layout
 
 ```
 config/config.php        client id/secret, API base URL, timezone, app name
 docs/payloads.json       redacted per-model payload examples + field tooltips
+storage/logs/            activity log (jsonl, git-ignored, auto-rotated)
 public/index.php         front controller + router
 public/.htaccess         Apache rewrite → index.php
 .htaccess                Apache rewrite → public/ (root-docroot setups)

@@ -45,15 +45,18 @@ final class AuthController
         try {
             $this->auth->attempt($username, $password);
         } catch (ApiException $e) {
+            ActivityLog::log('login_fail', 'Sign-in failed for ' . $username . ': ' . $e->getMessage(), [], $username);
             $_SESSION['old_login'] = $username;
             Session::flash('error', $e->getMessage());
             redirect('/login');
         } catch (NetworkException $e) {
+            ActivityLog::log('login_fail', 'Sign-in failed for ' . $username . ': ' . $e->getMessage(), [], $username);
             $_SESSION['old_login'] = $username;
             Session::flash('error', $e->getMessage());
             redirect('/login');
         } catch (RuntimeException $e) {
             error_log('[NSWebhook] login failure: ' . $e->getMessage());
+            ActivityLog::log('login_fail', 'Sign-in failed for ' . $username . ': unexpected error.', [], $username);
             $_SESSION['old_login'] = $username;
             Session::flash('error', 'Something went wrong while signing in. Please try again.');
             redirect('/login');
@@ -63,6 +66,9 @@ final class AuthController
 
         $user = $this->auth->user();
         $who = ($user['display_name'] ?? '') !== '' ? $user['display_name'] : $username;
+
+        ActivityLog::log('login_ok', 'Signed in successfully as ' . $who, [], $username);
+
         Session::flash('success', 'Welcome back, ' . $who . '.');
 
         redirect('/');
