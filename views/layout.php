@@ -92,7 +92,6 @@ if ($displayName === '') {
 
 <footer class="footer">
   <span><?= e($appName) ?> &middot; webhook management portal</span>
-  <span>PHP <?= e(PHP_VERSION) ?></span>
 </footer>
 
 <script src="/assets/app.js" defer></script>

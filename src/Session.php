@@ -22,11 +22,27 @@ final class Session
         return is_string($token) && $token !== '' && hash_equals(self::csrf(), $token);
     }
 
+    /** True when the request was made by our JS (fetch/XHR). */
+    public static function isAjax(): bool
+    {
+        return strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+    }
+
     /** Abort the current POST/DELETE request when the CSRF token is missing/invalid. */
     public static function requireCsrf(): void
     {
         if (self::checkCsrf($_POST['csrf'] ?? null)) {
             return;
+        }
+
+        if (self::isAjax()) {
+            http_response_code(403);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'ok'      => false,
+                'message' => 'Your form session has expired. Please try again.',
+            ]);
+            exit;
         }
 
         self::flash('error', 'Your form session has expired. Please try again.');

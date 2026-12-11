@@ -109,7 +109,7 @@
 
   // ----- Destructive action confirmation ------------------------------------
   function initConfirm() {
-    document.querySelectorAll('form[data-confirm]').forEach(function (form) {
+    document.querySelectorAll('form[data-confirm]:not([data-ajax-delete])').forEach(function (form) {
       form.addEventListener('submit', function (event) {
         var message = form.getAttribute('data-confirm') || 'Are you sure?';
         if (!window.confirm(message)) {
@@ -117,6 +117,77 @@
         }
       });
     });
+  }
+
+  // ----- In-table delete (no page reload) -----------------------------------
+  function bumpStat(name) {
+    var el = document.querySelector('[data-stat="' + name + '"]');
+    if (!el) { return; }
+    var value = parseInt(el.textContent, 10);
+    el.textContent = String(Math.max(0, (isNaN(value) ? 1 : value) - 1));
+    if (name === 'total') {
+      var count = document.querySelector('[data-stat-count]');
+      if (count) { count.textContent = el.textContent; }
+    }
+  }
+
+  function showEmptyStateIfDone(table) {
+    if (!table || !table.tBodies[0] || table.tBodies[0].rows.length > 0) { return; }
+    var wrap = table.closest('.table-wrap');
+    if (wrap) { wrap.hidden = true; }
+    var empty = document.querySelector('[data-empty-state]');
+    if (empty) { empty.hidden = false; }
+    var filtered = document.querySelector('[data-filter-empty]');
+    if (filtered) { filtered.hidden = true; }
+  }
+
+  function initAjaxDelete() {
+    document.querySelectorAll('form[data-ajax-delete]').forEach(function (form) {
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+
+        var message = form.getAttribute('data-confirm') || 'Are you sure?';
+        if (!window.confirm(message)) { return; }
+
+        var row = form.closest('tr');
+        var status = row ? row.getAttribute('data-status') : null;
+        var button = form.querySelector('button[type="submit"]');
+        if (button) { button.disabled = true; }
+
+        fetch(form.action, {
+          method: 'POST',
+          body: new FormData(form),
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+          credentials: 'same-origin'
+        })
+          .then(function (response) {
+            return response.json().catch(function () { return null; });
+          })
+          .then(function (data) {
+            if (data && data.ok) {
+              if (row) { row.remove(); }
+              bumpStat('total');
+              if (status) { bumpStat(status); }
+              showEmptyStateIfDone(table());
+              showToast((data && data.message) || 'Subscription deleted.', 'success');
+            } else {
+              if (button) { button.disabled = false; }
+              showToast(
+                (data && data.message) || 'Could not delete the subscription. Please try again.',
+                'error'
+              );
+            }
+          })
+          .catch(function () {
+            if (button) { button.disabled = false; }
+            showToast('Could not delete the subscription. Check your connection and try again.', 'error');
+          });
+      });
+    });
+
+    function table() {
+      return document.querySelector('table[data-sortable]');
+    }
   }
 
   // ----- Copy-to-clipboard buttons ------------------------------------------
@@ -335,5 +406,6 @@
     initTableFilters();
     initSorting();
     initExport();
+    initAjaxDelete();
   });
 })();

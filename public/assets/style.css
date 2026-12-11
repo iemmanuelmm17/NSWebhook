@@ -406,6 +406,20 @@ code {
 .btn-xs { padding: 0.12rem 0.45rem; font-size: 0.72rem; font-weight: 600; }
 .btn-block { width: 100%; }
 
+/* Square icon buttons (table actions) */
+.btn-icon {
+  padding: 0.33rem;
+  width: 28px;
+  height: 28px;
+  line-height: 1;
+  color: var(--text-soft);
+}
+.btn-icon svg { display: block; pointer-events: none; }
+.btn-icon:hover { background: var(--surface-3); color: var(--accent); }
+.btn-icon-danger { color: var(--muted); }
+.btn-icon-danger:hover { background: var(--danger-soft); color: var(--danger); }
+.btn-icon:disabled { opacity: 0.5; cursor: wait; }
+
 /* --------------------------------------------------------------------------
    Forms
    -------------------------------------------------------------------------- */

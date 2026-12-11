@@ -50,7 +50,8 @@ echo "== NSWebhook integration tests (PHP: $PHP_BIN) =="
 run login-page \
   '<h1>Sign in</h1>' \
   'name="password"' \
-  'client_id'
+  'client_id' \
+  '!PHP 8'
 
 run login-success \
   '"authed": true' \
@@ -80,7 +81,14 @@ run list \
   'data-sort' \
   'data-status-filter' \
   'data-export' \
-  'href="/docs"'
+  'href="/docs"' \
+  'data-tip="View"' \
+  'data-tip="Edit"' \
+  'data-tip="Delete"' \
+  'data-ajax-delete' \
+  'data-stat="total"' \
+  'data-stat-count' \
+  '!>View</a>'
 
 run list-empty \
   'No subscriptions yet'

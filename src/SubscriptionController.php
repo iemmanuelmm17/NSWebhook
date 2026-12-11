@@ -217,12 +217,38 @@ final class SubscriptionController
         $this->requireLogin();
         Session::requireCsrf();
 
-        $this->api(function (string $token) use ($id): void {
-            $this->apiClient->deleteSubscription($token, $id);
-        });
+        try {
+            $this->api(function (string $token) use ($id): void {
+                $this->apiClient->deleteSubscription($token, $id);
+            });
+        } catch (ApiException $e) {
+            if (Session::isAjax()) {
+                $this->jsonOut(false, $e->getMessage(), 400);
+            }
+            throw $e;
+        } catch (NetworkException $e) {
+            if (Session::isAjax()) {
+                $this->jsonOut(false, $e->getMessage(), 503);
+            }
+            throw $e;
+        }
+
+        // AJAX (in-table delete): JSON so the row can be removed without a reload.
+        if (Session::isAjax()) {
+            $this->jsonOut(true, 'Subscription deleted.');
+        }
 
         Session::flash('success', 'Subscription deleted.');
         redirect('/');
+    }
+
+    /** Emit a JSON response and stop (used by AJAX table actions). */
+    private function jsonOut(bool $ok, string $message, int $status = 200): never
+    {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => $ok, 'message' => $message]);
+        exit;
     }
 
     // ------------------------------------------------------------------
