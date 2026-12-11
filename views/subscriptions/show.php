@@ -4,7 +4,7 @@
  * @var list<string> $models
  */
 
-$id = (string) ($subscription['id'] ?? '');
+$id = trim((string) ($subscription['id'] ?? ''));
 $status = strtolower((string) ($subscription['status'] ?? 'pending'));
 $badge = in_array($status, ['active', 'pending', 'error'], true) ? $status : 'pending';
 $statusLabels = ['active' => 'Active', 'pending' => 'Pending', 'error' => 'Error'];

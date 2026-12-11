@@ -152,6 +152,13 @@ run update-ok \
 run delete-ok \
   'Subscription deleted'
 
+run update-api-reject \
+  'The API rejected this update for your scope.' \
+  '!Subscription updated'
+
+run delete-space-id \
+  'Subscription deleted'
+
 run create-api-fail \
   'already exists'
 
@@ -165,6 +172,7 @@ run logs \
   'HTTP 401' \
   'HTTP 400' \
   'already exists' \
+  'rejected this update' \
   'Created' \
   'Updated' \
   'Deleted' \

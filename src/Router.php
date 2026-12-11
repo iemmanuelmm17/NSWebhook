@@ -40,7 +40,8 @@ final class Router
             $params = [];
             foreach ($matches as $key => $value) {
                 if (is_string($key)) {
-                    $params[$key] = rawurldecode((string) $value);
+                    // Trim after decoding: "%20" must not survive into ids.
+                    $params[$key] = trim(rawurldecode((string) $value));
                 }
             }
 

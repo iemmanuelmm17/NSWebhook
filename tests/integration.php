@@ -79,6 +79,7 @@ $fakeSubscriptionTwo = [
 $failAuth = $scenario === 'login-fail';
 $emptyList = $scenario === 'list-empty';
 $failCreate = $scenario === 'create-api-fail';
+$rejectPut = $scenario === 'update-api-reject';
 
 // The API accepts exactly these fields on create/update — the mock rejects
 // anything else so payload regressions fail the suite.
@@ -99,7 +100,7 @@ $specMismatch = static function (array $sent) use ($specFields): ?string {
     return null;
 };
 
-HttpClient::$testTransport = static function (string $method, string $url, ?string $body, array $headers) use ($failAuth, $emptyList, $failCreate, $specMismatch, $fakeSubscription, $fakeSubscriptionTwo): array {
+HttpClient::$testTransport = static function (string $method, string $url, ?string $body, array $headers) use ($failAuth, $emptyList, $failCreate, $rejectPut, $specMismatch, $fakeSubscription, $fakeSubscriptionTwo): array {
     $json = static fn (array $data, int $status = 200): array => [
         'status' => $status,
         'body'   => (string) json_encode($data),
@@ -160,6 +161,10 @@ HttpClient::$testTransport = static function (string $method, string $url, ?stri
     }
 
     $id = rawurldecode($m[1]);
+    if ($id !== trim($id)) {
+        // Guards the %20 trailing-space bug: whitespace must never reach the API.
+        return $json(['code' => 404, 'message' => 'Subscription id contains whitespace'], 404);
+    }
     $known = $id === $fakeSubscription['id'] || $id === $fakeSubscriptionTwo['id'] || $id === 'newsub999';
     if (!$known) {
         return $json(['code' => 404, 'message' => 'Subscription not found'], 404);
@@ -175,6 +180,14 @@ HttpClient::$testTransport = static function (string $method, string $url, ?stri
         $mismatch = $specMismatch($sent);
         if ($mismatch !== null) {
             return $json(['code' => 400, 'message' => 'Payload mismatch — ' . $mismatch], 400);
+        }
+
+        if ($rejectPut) {
+            // Failure hidden inside a 2xx body — must NOT show "updated".
+            return $json([
+                'code'    => 400,
+                'message' => 'The API rejected this update for your scope.',
+            ], 202);
         }
 
         return $json(['code' => 202, 'message' => 'Subscription updated'], 202);
@@ -196,7 +209,7 @@ $authedScenarios = [
     'list', 'list-empty', 'show', 'create-form', 'create-form-office', 'create-form-super',
     'create-valid', 'create-invalid', 'update-ok', 'delete-ok',
     'csrf-fail', 'expired-token', 'logout', 'docs', 'logs', 'logs-office',
-    'create-api-fail',
+    'create-api-fail', 'update-api-reject', 'delete-space-id',
 ];
 if (in_array($scenario, $authedScenarios, true)) {
     $_SESSION['_ns_auth'] = [
@@ -318,6 +331,26 @@ switch ($scenario) {
 
     case 'delete-ok':
         $_SERVER['REQUEST_URI'] = '/subscriptions/abc123def456/delete';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['csrf' => $csrf];
+        break;
+
+    case 'update-api-reject':
+        // The PUT answers 202 but its body carries code 400 — the app must
+        // show the API's message and never claim "Subscription updated".
+        $_SERVER['REQUEST_URI'] = '/subscriptions/abc123def456/edit';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = [
+            'csrf'     => $csrf,
+            'model'    => 'call',
+            'post-url' => 'https://webhook.example.com/event-v3',
+        ];
+        break;
+
+    case 'delete-space-id':
+        // The id arrives with a trailing %20 (as seen against the real API);
+        // it must be trimmed before the DELETE URL is built.
+        $_SERVER['REQUEST_URI'] = '/subscriptions/abc123def456%20/delete';
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST = ['csrf' => $csrf];
         break;

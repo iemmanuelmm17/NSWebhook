@@ -171,8 +171,11 @@ final class NsApi
         return $this->asArray($resp['json']);
     }
 
-    /** @param array<string, mixed> $payload */
-    public function updateSubscription(string $token, string $id, array $payload): void
+    /**
+     * @param  array<string, mixed> $payload
+     * @return array<string, mixed> The API's response body (for logging)
+     */
+    public function updateSubscription(string $token, string $id, array $payload): array
     {
         $resp = $this->http->request(
             'PUT',
@@ -181,6 +184,8 @@ final class NsApi
             $this->auth($token),
         );
         $this->assertOk($resp, 'Unable to update the subscription.');
+
+        return $this->asArray($resp['json']);
     }
 
     public function deleteSubscription(string $token, string $id): void
@@ -205,6 +210,7 @@ final class NsApi
 
     private function subscriptionsUrl(string $id = ''): string
     {
+        $id = trim($id);
         $url = $this->base() . '/ns-api/v2/subscriptions';
         if ($id !== '') {
             $url .= '/' . rawurlencode($id);
@@ -223,6 +229,23 @@ final class NsApi
     private function assertOk(array $resp, string $fallback): void
     {
         if ($resp['status'] >= 200 && $resp['status'] < 300) {
+            // Some endpoints report a failure inside a 2xx body:
+            // {"code": 400, "message": "…"} — treat it as an error so a
+            // rejected update can never show a success message.
+            $data = $this->asArray($resp['json']);
+            $code = $data['code'] ?? null;
+            if ((is_int($code) || (is_string($code) && ctype_digit($code)))
+                && (int) $code >= 400
+            ) {
+                throw new ApiException(
+                    $this->message($data, $resp, $fallback),
+                    (int) $code,
+                    $data,
+                    null,
+                    $resp['body'],
+                );
+            }
+
             return;
         }
 

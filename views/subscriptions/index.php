@@ -70,7 +70,7 @@ $statusRanks = ['active' => 1, 'pending' => 2, 'error' => 3];
         <tbody>
           <?php foreach ($subscriptions as $sub): ?>
             <?php
-              $id = (string) ($sub['id'] ?? '');
+              $id = trim((string) ($sub['id'] ?? ''));
               $status = strtolower((string) ($sub['status'] ?? 'pending'));
               $badge = in_array($status, ['active', 'pending', 'error'], true) ? $status : 'pending';
               $domain = trim((string) ($sub['domain'] ?? '*'));

@@ -221,8 +221,8 @@ final class SubscriptionController
         }
 
         try {
-            $this->api(function (string $token) use ($id, $payload): void {
-                $this->apiClient->updateSubscription($token, $id, $payload);
+            $response = $this->api(function (string $token) use ($id, $payload): array {
+                return $this->apiClient->updateSubscription($token, $id, $payload);
             });
         } catch (ApiException $e) {
             ActivityLog::log('error', sprintf(
@@ -239,10 +239,14 @@ final class SubscriptionController
             return;
         }
 
+        $rawResponse = json_encode($response, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         ActivityLog::log('update', 'Updated subscription ' . $id, [
-            'id'       => $id,
-            'model'    => (string) ($payload['model'] ?? ''),
-            'post-url' => (string) ($payload['post-url'] ?? ''),
+            'id'          => $id,
+            'model'       => (string) ($payload['model'] ?? ''),
+            'post-url'    => (string) ($payload['post-url'] ?? ''),
+            // The API's own reply — visible on hover in the log, so a
+            // "successful" update that changed nothing can be diagnosed.
+            'api_response' => is_string($rawResponse) ? substr($rawResponse, 0, 500) : '',
         ]);
 
         Session::flash('success', 'Subscription updated.');

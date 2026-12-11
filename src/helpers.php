@@ -45,7 +45,8 @@ function csrf_field(): string
 /** Build a subscription link with a safely encoded id. */
 function subscription_url(string $id, string $suffix = ''): string
 {
-    return '/subscriptions/' . rawurlencode($id) . $suffix;
+    // API ids occasionally carry stray whitespace — never let it become %20.
+    return '/subscriptions/' . rawurlencode(trim($id)) . $suffix;
 }
 
 /**
