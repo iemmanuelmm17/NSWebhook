@@ -75,7 +75,7 @@ final class NsApi
                 substr($resp['body'], 0, 500),
             ));
 
-            throw new ApiException($apiMessage, $resp['status'], $data);
+            throw new ApiException($apiMessage, $resp['status'], $data, null, $resp['body']);
         }
 
         if (empty($data['access_token']) || !is_string($data['access_token'])) {
@@ -226,10 +226,14 @@ final class NsApi
             return;
         }
 
+        $data = $this->asArray($resp['json']);
+
         throw new ApiException(
-            $this->message($this->asArray($resp['json']), $resp, $fallback),
+            $this->message($data, $resp, $fallback),
             $resp['status'],
-            $this->asArray($resp['json']),
+            $data,
+            null,
+            $resp['body'],
         );
     }
 

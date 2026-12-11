@@ -45,7 +45,12 @@ final class AuthController
         try {
             $this->auth->attempt($username, $password);
         } catch (ApiException $e) {
-            ActivityLog::log('login_fail', 'Sign-in failed for ' . $username . ': ' . $e->getMessage(), [], $username);
+            ActivityLog::log('login_fail', sprintf(
+                'Sign-in failed for %s (HTTP %d): %s',
+                $username,
+                $e->getStatus(),
+                $e->apiDetail(),
+            ), ['status' => $e->getStatus(), 'api_detail' => $e->apiDetail()], $username);
             $_SESSION['old_login'] = $username;
             Session::flash('error', $e->getMessage());
             redirect('/login');

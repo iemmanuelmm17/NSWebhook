@@ -152,11 +152,19 @@ run update-ok \
 run delete-ok \
   'Subscription deleted'
 
-# Requires the earlier scenarios to have written their events to the log.
+run create-api-fail \
+  'already exists'
+
+# Requires the earlier scenarios to have written their events to the log:
+# login failures carry (HTTP 401) + the API's own message, and the failed
+# create carries (HTTP 400) + the API's rejection text.
 run logs \
   'Activity log' \
   'Login success' \
   'Login failed' \
+  'HTTP 401' \
+  'HTTP 400' \
+  'already exists' \
   'Created' \
   'Updated' \
   'Deleted' \

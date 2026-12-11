@@ -54,12 +54,20 @@ $labels = [
               $type = (string) ($entry['type'] ?? 'error');
               [$label, $badge] = $labels[$type] ?? [ucfirst($type), 'badge-neutral'];
               $message = (string) ($entry['message'] ?? '');
+              $context = $entry['context'] ?? null;
+              $title = $message;
+              if (is_array($context) && $context !== []) {
+                  $encoded = json_encode($context, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                  if (is_string($encoded)) {
+                      $title .= "\n" . $encoded;
+                  }
+              }
             ?>
             <tr data-filter-row>
               <td class="muted nowrap"><?= e(et_time($entry['ts'] ?? '', 'UTC')) ?></td>
               <td><span class="badge <?= e($badge) ?>"><?= e($label) ?></span></td>
               <td class="mono"><?= e((string) ($entry['user'] ?? '-')) ?></td>
-              <td class="log-msg" title="<?= e($message) ?>"><?= e($message) ?></td>
+              <td class="log-msg" title="<?= e($title) ?>"><?= e($message) ?></td>
               <td class="mono muted"><?= e((string) ($entry['ip'] ?? '-')) ?></td>
             </tr>
           <?php endforeach; ?>

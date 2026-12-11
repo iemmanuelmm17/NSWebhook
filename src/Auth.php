@@ -77,11 +77,13 @@ final class Auth
             $token = $this->api->refresh($refreshToken);
         } catch (ApiException $e) {
             $this->logout();
+            // Keep the underlying API detail so the activity log can show it.
             throw new ApiException(
                 'Your session has expired. Please sign in again.',
                 401,
-                [],
+                $e->getPayload(),
                 $e,
+                $e->getRawBody(),
             );
         }
 

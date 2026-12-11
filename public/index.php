@@ -55,14 +55,24 @@ try {
         (string) ($_SERVER['REQUEST_URI'] ?? '/'),
     );
 } catch (ApiException $e) {
-    if ($e->getStatus() === 401) {
-        ActivityLog::log('error', 'Session rejected by the API: ' . $e->getMessage(), ['status' => 401]);
+    $apiStatus = $e->getStatus();
+
+    if ($apiStatus === 401) {
+        ActivityLog::log('error', sprintf(
+            'Session rejected by the API (HTTP %d): %s',
+            $apiStatus,
+            $e->apiDetail(),
+        ), ['status' => $apiStatus, 'api_detail' => $e->apiDetail()]);
         $auth->logout();
         Session::flash('error', $e->getMessage());
         redirect('/login');
     }
 
-    ActivityLog::log('error', 'API request failed: ' . $e->getMessage(), ['status' => $e->getStatus()]);
+    ActivityLog::log('error', sprintf(
+        'API request failed (HTTP %d): %s',
+        $apiStatus,
+        $e->apiDetail(),
+    ), ['status' => $apiStatus, 'api_detail' => $e->apiDetail()]);
 
     // Friendly message only — HTTP codes stay in the server log.
     $status = $e->getStatus();

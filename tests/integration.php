@@ -78,8 +78,9 @@ $fakeSubscriptionTwo = [
 
 $failAuth = $scenario === 'login-fail';
 $emptyList = $scenario === 'list-empty';
+$failCreate = $scenario === 'create-api-fail';
 
-HttpClient::$testTransport = static function (string $method, string $url, ?string $body, array $headers) use ($failAuth, $emptyList, $fakeSubscription, $fakeSubscriptionTwo): array {
+HttpClient::$testTransport = static function (string $method, string $url, ?string $body, array $headers) use ($failAuth, $emptyList, $failCreate, $fakeSubscription, $fakeSubscriptionTwo): array {
     $json = static fn (array $data, int $status = 200): array => [
         'status' => $status,
         'body'   => (string) json_encode($data),
@@ -116,6 +117,13 @@ HttpClient::$testTransport = static function (string $method, string $url, ?stri
     // --- Subscriptions ----------------------------------------------------
     if (preg_match('#/ns-api/v2/subscriptions$#', $url) === 1) {
         if ($method === 'POST') {
+            if ($failCreate) {
+                return $json([
+                    'code'    => 400,
+                    'message' => 'A subscription for this model and URL already exists.',
+                ], 400);
+            }
+
             $sent = json_decode((string) $body, true) ?: [];
 
             return $json(['id' => 'newsub999', 'status' => 'pending'] + $sent);
@@ -159,6 +167,7 @@ $authedScenarios = [
     'list', 'list-empty', 'show', 'create-form', 'create-form-office', 'create-form-super',
     'create-valid', 'create-invalid', 'update-ok', 'delete-ok',
     'csrf-fail', 'expired-token', 'logout', 'docs', 'logs', 'logs-office',
+    'create-api-fail',
 ];
 if (in_array($scenario, $authedScenarios, true)) {
     $_SESSION['_ns_auth'] = [
@@ -248,6 +257,21 @@ switch ($scenario) {
             'model'      => 'call',
             'post-url'   => 'not-a-url',
             'user-scope' => 'Super User',
+        ];
+        break;
+
+    case 'create-api-fail':
+        // The API rejects a valid-looking create; the error (with HTTP code
+        // and the API's own message) must land in the activity log.
+        $_SERVER['REQUEST_URI'] = '/subscriptions/create';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = [
+            'csrf'    => $csrf,
+            'model'   => 'call',
+            'post-url'=> 'https://hooks.example.com/duplicate',
+            'domain'  => 'acme.example.com',
+            'reseller'=> '*',
+            'user'    => '*',
         ];
         break;
 

@@ -145,9 +145,15 @@ final class SubscriptionController
                 fn (string $token): array => $this->apiClient->createSubscription($token, $payload),
             );
         } catch (ApiException $e) {
-            ActivityLog::log('error', 'Creating subscription failed: ' . $e->getMessage(), [
-                'model'    => (string) ($payload['model'] ?? ''),
-                'post-url' => (string) ($payload['post-url'] ?? ''),
+            ActivityLog::log('error', sprintf(
+                'Creating subscription failed (HTTP %d): %s',
+                $e->getStatus(),
+                $e->apiDetail(),
+            ), [
+                'status'    => $e->getStatus(),
+                'api_detail'=> $e->apiDetail(),
+                'model'     => (string) ($payload['model'] ?? ''),
+                'post-url'  => (string) ($payload['post-url'] ?? ''),
             ]);
             $this->renderForm('create', $old, $old, [], $e->getMessage());
             return;
@@ -214,8 +220,15 @@ final class SubscriptionController
                 $this->apiClient->updateSubscription($token, $id, $payload);
             });
         } catch (ApiException $e) {
-            ActivityLog::log('error', 'Updating subscription ' . $id . ' failed: ' . $e->getMessage(), [
-                'id' => $id,
+            ActivityLog::log('error', sprintf(
+                'Updating subscription %s failed (HTTP %d): %s',
+                $id,
+                $e->getStatus(),
+                $e->apiDetail(),
+            ), [
+                'id'         => $id,
+                'status'     => $e->getStatus(),
+                'api_detail' => $e->apiDetail(),
             ]);
             $this->renderForm('edit', $current, $old, [], $e->getMessage(), $current);
             return;
@@ -245,7 +258,16 @@ final class SubscriptionController
                 $this->apiClient->deleteSubscription($token, $id);
             });
         } catch (ApiException $e) {
-            ActivityLog::log('error', 'Deleting subscription ' . $id . ' failed: ' . $e->getMessage(), ['id' => $id]);
+            ActivityLog::log('error', sprintf(
+                'Deleting subscription %s failed (HTTP %d): %s',
+                $id,
+                $e->getStatus(),
+                $e->apiDetail(),
+            ), [
+                'id'         => $id,
+                'status'     => $e->getStatus(),
+                'api_detail' => $e->apiDetail(),
+            ]);
             if (Session::isAjax()) {
                 $this->jsonOut(false, $e->getMessage(), 400);
             }
