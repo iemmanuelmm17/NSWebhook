@@ -6,6 +6,9 @@
 
 $statusLabels = ['active' => 'Active', 'pending' => 'Pending', 'error' => 'Error'];
 $statusRanks = ['active' => 1, 'pending' => 2, 'error' => 3];
+// Below Super User the Edit action is removed entirely (delete files an
+// approval request instead).
+$isSuperUser = Auth::sessionUser()['scope'] === 'Super User';
 ?>
 <div class="page-head">
   <div>
@@ -98,10 +101,12 @@ $statusRanks = ['active' => 1, 'pending' => 2, 'error' => 3];
                    data-tip="View" aria-label="View subscription">
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
                 </a>
-                <a class="btn btn-icon" href="<?= e(subscription_url($id, '/edit')) ?>"
-                   data-tip="Edit" aria-label="Edit subscription">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
-                </a>
+                <?php if ($isSuperUser): ?>
+                  <a class="btn btn-icon" href="<?= e(subscription_url($id, '/edit')) ?>"
+                     data-tip="Edit" aria-label="Edit subscription">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                  </a>
+                <?php endif; ?>
                 <form method="post" action="<?= e(subscription_url($id, '/delete')) ?>" class="inline-form"
                       data-ajax-delete
                       data-confirm="Delete this <?= e((string) ($sub['model'] ?? 'subscription')) ?> subscription? This cannot be undone.">

@@ -40,6 +40,14 @@
     toast.appendChild(msg);
     toast.appendChild(close);
     container.appendChild(toast);
+    // .toast starts at opacity:0 — the visible state comes from .toast-in
+    // (server-rendered flash toasts get it in initToasts; add it here too or
+    // client-side toasts are invisible).
+    if (window.requestAnimationFrame) {
+      window.requestAnimationFrame(function () { toast.classList.add('toast-in'); });
+    } else {
+      toast.classList.add('toast-in');
+    }
     setTimeout(function () { dismissToast(toast); }, TOAST_MS);
 
     return toast;

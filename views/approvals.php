@@ -41,6 +41,7 @@ $statusLabels = [
         <th>Requested change</th>
         <th>Requested by</th>
         <th data-sort="text">Status</th>
+        <th>Handled by</th>
         <th class="actions-col">Actions</th>
       </tr>
     </thead>
@@ -90,21 +91,25 @@ $statusLabels = [
             <?php endif; ?>
           </td>
           <td><span class="badge <?= e($statusBadge) ?>"><?= e($statusLabel) ?></span></td>
+          <td class="mono muted nowrap">
+            <?= ($request['resolved_by'] ?? '') !== '' ? e((string) $request['resolved_by']) : '—' ?>
+          </td>
           <td class="row-actions">
             <?php if ($isPending): ?>
-              <form method="post" action="<?= e('/approvals/' . $request['id'] . '/approve') ?>" class="inline-form">
+              <form method="post" action="<?= e('/approvals/' . $request['id'] . '/approve') ?>" class="inline-form"
+                    data-confirm="Apply this <?= e($typeLabel) ?> with your Super User credentials?">
                 <?= csrf_field() ?>
-                <button type="submit" class="btn btn-sm btn-primary">Approve</button>
+                <button type="submit" class="btn btn-icon" data-tip="Approve" aria-label="Approve request">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+                </button>
               </form>
               <form method="post" action="<?= e('/approvals/' . $request['id'] . '/reject') ?>" class="inline-form"
                     data-confirm="Reject this <?= e($typeLabel) ?> request from <?= e($requester !== '' ? $requester : 'this user') ?>?">
                 <?= csrf_field() ?>
-                <button type="submit" class="btn btn-sm btn-secondary">Reject</button>
+                <button type="submit" class="btn btn-icon btn-icon-danger" data-tip="Reject" aria-label="Reject request">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+                </button>
               </form>
-            <?php else: ?>
-              <span class="muted small">
-                <?= e($statusLabel) ?><?php if (($request['resolved_by'] ?? '') !== ''): ?> by <span class="mono"><?= e((string) $request['resolved_by']) ?></span><?php endif; ?>
-              </span>
             <?php endif; ?>
           </td>
         </tr>

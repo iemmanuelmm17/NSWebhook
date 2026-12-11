@@ -180,6 +180,10 @@ final class SubscriptionController
     public function editForm(string $id): void
     {
         $this->requireLogin();
+        if (!$this->isSuperUser()) {
+            $this->renderScopeForbidden();
+            return;
+        }
 
         $subscription = $this->api(
             fn (string $token): array => $this->apiClient->getSubscription($token, $id),
@@ -191,6 +195,12 @@ final class SubscriptionController
     public function update(string $id): void
     {
         $this->requireLogin();
+        // Editing is Super User only — other scopes get a friendly 403
+        // (the Edit action is hidden from them everywhere too).
+        if (!$this->isSuperUser()) {
+            $this->renderScopeForbidden();
+            return;
+        }
         Session::requireCsrf();
 
         $current = $this->api(
@@ -207,15 +217,6 @@ final class SubscriptionController
         if ($errors !== []) {
             $this->renderForm('edit', $current, $old, $errors, null, $current);
             return;
-        }
-
-        // Below Super User an edit never touches the API directly: it files
-        // an approval request; a Super User reviews it and applies it with
-        // their own credentials (see ApprovalsController).
-        if (!$this->isSuperUser()) {
-            $this->fileApprovalRequest('update', $id, $current, $payload);
-            Session::flash('success', 'Your edit was submitted for approval. A Super User will review and apply it.');
-            redirect(subscription_url($id));
         }
 
         try {
@@ -273,13 +274,13 @@ final class SubscriptionController
 
             $this->fileApprovalRequest('delete', $id, $current, []);
 
+            $message = 'Your delete request has been sent for approval. A Super User will review it.';
+
             if (Session::isAjax()) {
-                $this->jsonOut(true, 'Delete submitted for approval. A Super User will review it.', 200, [
-                    'approval' => true,
-                ]);
+                $this->jsonOut(true, $message, 200, ['approval' => true]);
             }
 
-            Session::flash('success', 'Delete submitted for approval. A Super User will review it.');
+            Session::flash('success', $message);
             redirect('/');
         }
 
@@ -416,11 +417,23 @@ final class SubscriptionController
         return $this->tokenScope() === self::SUPER_USER_SCOPE;
     }
 
+    /** Friendly 403 for actions that are Super User only (e.g. editing). */
+    private function renderScopeForbidden(): void
+    {
+        http_response_code(403);
+        echo layout(
+            view('error', [
+                'title'   => 'Not available',
+                'message' => 'Editing subscriptions is only available to Super User accounts.',
+            ]),
+            ['title' => 'Edit'],
+        );
+    }
+
     /**
-     * Record an edit/delete approval request for a Super User to action.
+     * Record a delete approval request for a Super User to action.
      *
-     * @param  array<string, mixed> $current   Subscription snapshot (for display)
-     * @param  array<string, mixed> $requested Requested values (update only)
+     * @param  array<string, mixed> $current Subscription snapshot (for display)
      * @return array<string, mixed> The stored request
      */
     private function fileApprovalRequest(string $type, string $id, array $current, array $requested): array

@@ -168,15 +168,24 @@ run update-api-reject \
 run delete-space-id \
   'Subscription deleted'
 
-# Approval workflow: below Super User, edit/delete must file a request
-# (never hit the API directly — the mock would flash a direct success),
-# then Super User reviews it on /approvals.
-run request-update-office \
-  'submitted for approval' \
+# Editing is Super User only below that scope: the action is hidden, the
+# form and POST answer a friendly 403, and delete files an approval request
+# (never hits the API directly — the mock would flash a direct success).
+run edit-form-blocked-office \
+  'Editing subscriptions is only available to Super User accounts.'
+
+run edit-blocked-office \
+  'only available to Super User' \
+  '!has been sent for approval' \
   '!Subscription updated'
 
+run list-office \
+  'data-ajax-delete' \
+  '!href="/subscriptions/abc123def456/edit"' \
+  '!href="/subscriptions/zz99887766/edit"'
+
 run request-delete-office \
-  'submitted for approval' \
+  'has been sent for approval' \
   '!Subscription deleted'
 
 run approvals-page \
@@ -185,6 +194,7 @@ run approvals-page \
   '6001@1180.DynaCloud' \
   '1180.DynaCloud' \
   'Pending' \
+  'Handled by' \
   'Approve' \
   'Reject'
 

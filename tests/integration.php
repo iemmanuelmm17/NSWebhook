@@ -212,7 +212,8 @@ $authedScenarios = [
     'create-valid', 'create-invalid', 'update-ok', 'delete-ok',
     'csrf-fail', 'expired-token', 'logout', 'docs', 'logs', 'logs-office',
     'create-api-fail', 'update-api-reject', 'delete-space-id',
-    'request-update-office', 'request-delete-office',
+    'edit-form-blocked-office', 'edit-blocked-office', 'list-office',
+    'request-delete-office',
     'approvals-page', 'approvals-approve', 'approvals-reject', 'approvals-office',
 ];
 if (in_array($scenario, $authedScenarios, true)) {
@@ -361,9 +362,15 @@ switch ($scenario) {
         $_POST = ['csrf' => $csrf];
         break;
 
-    case 'request-update-office':
-        // Below Super User an edit must NOT call the API (the mock would
-        // flash "Subscription updated") — it files an approval request.
+    case 'edit-form-blocked-office':
+        // Editing is Super User only — the GET form answers a friendly 403.
+        $_SESSION['_ns_auth']['user']['scope'] = 'Office Manager';
+        $_SESSION['_ns_auth']['user']['domain'] = '1180.DynaCloud';
+        $_SERVER['REQUEST_URI'] = '/subscriptions/abc123def456/edit';
+        break;
+
+    case 'edit-blocked-office':
+        // The POST must 403 before touching the API or filing anything.
         $_SESSION['_ns_auth']['user']['scope'] = 'Office Manager';
         $_SESSION['_ns_auth']['user']['domain'] = '1180.DynaCloud';
         $_SESSION['_ns_auth']['user']['username'] = '6001@1180.DynaCloud';
@@ -372,8 +379,15 @@ switch ($scenario) {
         $_POST = [
             'csrf'     => $csrf,
             'model'    => 'cdr',
-            'post-url' => 'https://webhook.example.com/approved-edit',
+            'post-url' => 'https://webhook.example.com/blocked-edit',
         ];
+        break;
+
+    case 'list-office':
+        // Office Manager's list: delete stays (files a request), Edit is gone.
+        $_SESSION['_ns_auth']['user']['scope'] = 'Office Manager';
+        $_SESSION['_ns_auth']['user']['domain'] = '1180.DynaCloud';
+        $_SERVER['REQUEST_URI'] = '/';
         break;
 
     case 'request-delete-office':
@@ -391,19 +405,44 @@ switch ($scenario) {
         break;
 
     case 'approvals-approve':
-        // Approve the newest pending update request filed above; the PUT then
+        // Office can no longer file update requests (edit is Super User
+        // only), so seed a pending one when the suite has none. The PUT then
         // runs as Super User through the plain route (mock accepts it).
         $storeFile = dirname(__DIR__) . '/storage/approvals.json';
         $store = json_decode((string) @file_get_contents($storeFile), true);
+        $store = is_array($store) ? $store : [];
         $target = null;
-        foreach (is_array($store) ? $store : [] as $r) {
+        foreach ($store as $r) {
             if (($r['status'] ?? '') === 'pending' && ($r['type'] ?? '') === 'update') {
                 $target = $r; // file order → last match is the newest
             }
         }
         if ($target === null) {
-            fwrite(STDERR, "no pending update approval request in store\n");
-            exit(2);
+            $target = [
+                'type'             => 'update',
+                'subscription_id'  => 'abc123def456',
+                'model'            => 'call',
+                'post-url'         => 'https://webhook.example.com/event',
+                'domain'           => '*',
+                'user'             => '*',
+                'requested'        => [
+                    'model'                    => 'cdr',
+                    'post-url'                 => 'https://webhook.example.com/seeded-update',
+                    'subscription-geo-support' => 'yes',
+                ],
+                'requester'        => '6001@1180.DynaCloud',
+                'requester_domain' => '1180.DynaCloud',
+                'id'               => 'apr-seededupdate01',
+                'status'           => 'pending',
+                'created_ts'       => gmdate('Y-m-d H:i:s'),
+                'resolved_ts'      => '',
+                'resolved_by'      => '',
+            ];
+            $store[] = $target;
+            @file_put_contents(
+                $storeFile,
+                (string) json_encode($store, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
+            );
         }
         $_SERVER['REQUEST_URI'] = '/approvals/' . $target['id'] . '/approve';
         $_SERVER['REQUEST_METHOD'] = 'POST';

@@ -11,6 +11,7 @@ $statusLabels = ['active' => 'Active', 'pending' => 'Pending', 'error' => 'Error
 
 $postUrl = (string) ($subscription['post-url'] ?? '');
 $scheme = strtolower((string) parse_url($postUrl, PHP_URL_SCHEME));
+$isSuperUser = Auth::sessionUser()['scope'] === 'Super User';
 ?>
 <div class="page-head">
   <div>
@@ -25,7 +26,9 @@ $scheme = strtolower((string) parse_url($postUrl, PHP_URL_SCHEME));
     </p>
   </div>
   <div class="page-actions">
-    <a class="btn btn-secondary" href="<?= e(subscription_url($id, '/edit')) ?>">Edit</a>
+    <?php if ($isSuperUser): ?>
+      <a class="btn btn-secondary" href="<?= e(subscription_url($id, '/edit')) ?>">Edit</a>
+    <?php endif; ?>
     <form method="post" action="<?= e(subscription_url($id, '/delete')) ?>" class="inline-form"
           data-confirm="Delete this subscription? Events will stop being delivered immediately.">
       <?= csrf_field() ?>

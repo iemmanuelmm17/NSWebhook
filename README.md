@@ -24,8 +24,9 @@ delete** webhook subscriptions from a dark-mode-friendly dashboard.
     (exports exactly the rows currently shown)
   - **View one** — `GET /ns-api/v2/subscriptions/{id}`
   - **Add** — `POST /ns-api/v2/subscriptions`
-  - **Update** — `PUT /ns-api/v2/subscriptions/{id}` (Super User; below Super
-    User it files an approval request instead — see Approval workflow)
+  - **Update** — `PUT /ns-api/v2/subscriptions/{id}` (**Super User only** —
+    the Edit action is hidden below that scope and the route answers a
+    friendly 403)
   - **Delete** — `DELETE /ns-api/v2/subscriptions/{id}` with confirmation
     (Super User; below Super User it files an approval request instead)
 - **Eastern-time display** — all timestamps are shown in US Eastern
@@ -46,15 +47,16 @@ delete** webhook subscriptions from a dark-mode-friendly dashboard.
   the nav shows them newest first with type badges, search and sorting —
   **visible and accessible only to Super User accounts** (other scopes get a
   403 and no nav link).
-- **Approval workflow** — below Super User, edit and delete never call the
-  API directly: they file an approval request (`storage/approvals.json`)
-  recording the subscription id, the requested change, and the requesting
-  **extension and domain** (e.g. `6001@1180.DynaCloud`). Super Users review
-  them on the **Approvals** page (nav shows the pending count): **Approve**
-  applies the change with their own Super User credentials, **Reject**
-  declines it — every step lands in the activity log. On login, non–Super
-  User accounts see a notice explaining the workflow with a
-  **“Do not remind me today”** option (stored per user, per day).
+- **Approval workflow** — editing is Super User only; below that scope,
+  **delete** files an approval request (`storage/approvals.json`) recording
+  the subscription id, the current record, and the requesting **extension and
+  domain** (e.g. `6001@1180.DynaCloud`). Super Users review them on the
+  **Approvals** page (nav shows the pending count) with icon approve/reject
+  buttons and a **Handled by** column: Approve applies the change with their
+  own Super User credentials, Reject declines it — every step lands in the
+  activity log. On login, non–Super User accounts see a notice explaining the
+  workflow with a **“Do not remind me today”** option (stored per user, per
+  day).
 - **Dark mode** — toggle in the header, persisted in `localStorage`,
   defaults to the OS `prefers-color-scheme`.
 - Session-hardened cookies (`HttpOnly`, `SameSite=Lax`), CSRF tokens on every
